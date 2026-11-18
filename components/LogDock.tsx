@@ -89,7 +89,7 @@ export default function LogDock({
   );
 
   return (
-    <div className="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
+    <div className="safe-b shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
       {/* Resize handle — only meaningful while expanded. */}
       {open && (
         <div

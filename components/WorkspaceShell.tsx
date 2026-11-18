@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Layers } from "lucide-react";
+import { Layers, Menu } from "lucide-react";
 import type { GitSummary, ProjectView } from "@/lib/types";
 import ProjectRail, { type HubView } from "./ProjectRail";
 import WorkspaceHeader from "./WorkspaceHeader";
@@ -15,7 +15,9 @@ import DesignPane from "./panes/DesignPane";
 import AgentsPane from "./agents/AgentsPane";
 import AllRunsPane from "./agents/AllRunsPane";
 import GraphPane from "./agents/GraphPane";
-import { EmptyState } from "./ui";
+import MemoryPane from "./memory/MemoryPane";
+import ConfirmDialog from "./ConfirmDialog";
+import { EmptyState, IconButton } from "./ui";
 
 const PROCESS_POLL_MS = 2000;
 /** Git state is subprocess-backed; the server caches it for 30s anyway. */
@@ -47,6 +49,8 @@ export default function WorkspaceShell() {
   const [addError, setAddError] = useState<string | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(220);
+  /** Rail visibility on phones, where it is an overlay rather than a column. */
+  const [railOpen, setRailOpen] = useState(false);
   /** Bumped to tell the active pane its project's git state changed. */
   const [gitNonce, setGitNonce] = useState(0);
 
@@ -206,18 +210,14 @@ export default function WorkspaceShell() {
     [loadProjects, loadSummaries]
   );
 
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+
   const removeProject = useCallback(
     async (name: string) => {
-      if (
-        !window.confirm(
-          `Remove "${name}" from DevDeck? Your files stay untouched.`
-        )
-      ) {
-        return;
-      }
       await fetch(`/api/projects/${encodeURIComponent(name)}`, {
         method: "DELETE",
       });
+      setRemoveTarget(null);
       setSelected(null);
       await loadProjects();
     },
@@ -250,41 +250,82 @@ export default function WorkspaceShell() {
 
   return (
     <div className="flex h-dvh overflow-hidden">
-      <ProjectRail
-        projects={projects}
-        summaries={summaries}
-        selected={selected}
-        onSelect={setSelected}
-        onAdd={addProject}
-        adding={adding}
-        addError={addError}
-        view={view}
-        onViewChange={setView}
-        liveAgents={liveAgents}
-      />
+      {/* Below md the rail slides in over the content; at md and up it is a
+          static column and the backdrop never renders. */}
+      {railOpen && (
+        <button
+          aria-label="Close project list"
+          onClick={() => setRailOpen(false)}
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-[2px] md:hidden fade-in"
+        />
+      )}
+      <div
+        // `invisible` when closed so a drawer parked off-screen cannot still be
+        // tabbed into; md: restores it as a normal column.
+        className={`safe-l fixed inset-y-0 left-0 z-40 transition-transform duration-200 md:visible md:static md:z-auto md:translate-x-0 ${
+          railOpen ? "translate-x-0" : "invisible -translate-x-full"
+        }`}
+      >
+        <ProjectRail
+          projects={projects}
+          summaries={summaries}
+          selected={selected}
+          onSelect={(name) => {
+            setSelected(name);
+            setView("workspace");
+            setRailOpen(false);
+          }}
+          onAdd={addProject}
+          adding={adding}
+          addError={addError}
+          view={view}
+          onViewChange={(v) => {
+            setView(v);
+            setRailOpen(false);
+          }}
+          liveAgents={liveAgents}
+        />
+      </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="safe-r flex min-w-0 flex-1 flex-col">
+        {/* The cross-project views have no WorkspaceHeader to hang the menu
+            button on, so they get a slim one of their own — phones only. */}
+        {view !== "workspace" && (
+          <div className="safe-t flex shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5 md:hidden">
+            <IconButton label="Open project list" onClick={() => setRailOpen(true)}>
+              <Menu className="size-4" />
+            </IconButton>
+            <span className="text-[13px] font-semibold capitalize">{view}</span>
+          </div>
+        )}
+
         {view === "graph" ? (
           <GraphPane />
         ) : view === "runs" ? (
           <AllRunsPane />
+        ) : view === "memory" ? (
+          <MemoryPane />
         ) : project ? (
           <>
             <WorkspaceHeader
+              onOpenRail={() => setRailOpen(true)}
               project={project}
               busy={!!busy[project.name]}
               dockOpen={dockOpen}
               onStart={() => act(project.name, "start")}
               onStop={() => act(project.name, "stop")}
               onOpen={(t) => open(project.name, t)}
-              onRemove={() => removeProject(project.name)}
+              onRemove={() => setRemoveTarget(project.name)}
               onToggleDock={() => setDockOpen((v) => !v)}
               onSetPort={(port) => setPort(project.name, port)}
             />
 
+            {/* Plain buttons with aria-current rather than role="tab": the full
+                tablist pattern needs roving tabindex + arrow keys, and a
+                half-implemented ARIA contract reads worse than honest markup. */}
             <nav
-              role="tablist"
-              className="flex shrink-0 items-center gap-0.5 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3"
+              aria-label="Project sections"
+              className="scroll-thin tap-lg flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3"
             >
               {TABS.map((t) => {
                 const active = tab === t.id;
@@ -295,10 +336,9 @@ export default function WorkspaceShell() {
                 return (
                   <button
                     key={t.id}
-                    role="tab"
-                    aria-selected={active}
+                    aria-current={active ? "true" : undefined}
                     onClick={() => setTab(t.id)}
-                    className={`ring-focus relative flex items-center gap-1.5 px-3 py-2 text-[13px] transition-colors cursor-pointer ${
+                    className={`ring-focus relative flex shrink-0 items-center gap-1.5 px-3 py-2 text-[13px] transition-colors cursor-pointer ${
                       active
                         ? "text-[var(--color-foreground)]"
                         : "text-[var(--color-muted-2)] hover:text-[var(--color-muted)]"
@@ -390,6 +430,15 @@ export default function WorkspaceShell() {
         {/* Mounted once, outside the tab switch, so it survives tab changes.
             Scoped to the workspace view — the dock tails one project's dev
             server, which is meaningless while a cross-project view is open. */}
+        <ConfirmDialog
+          open={removeTarget != null}
+          title={`Remove ${removeTarget ?? ""} from DevDeck?`}
+          body="Only the DevDeck entry is removed — the folder and its files stay untouched, and you can add it back any time."
+          confirmLabel="Remove"
+          onConfirm={() => removeTarget && removeProject(removeTarget)}
+          onCancel={() => setRemoveTarget(null)}
+        />
+
         {view === "workspace" && (
         <LogDock
           projectName={project?.name ?? null}

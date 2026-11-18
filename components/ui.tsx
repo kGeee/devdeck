@@ -45,7 +45,7 @@ export function Button({
       onClick={onClick}
       disabled={disabled || busy}
       title={title}
-      className={`ring-focus inline-flex items-center justify-center rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`ring-focus pressable inline-flex items-center justify-center rounded-md cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`}
     >
       {busy && <Loader2 className="size-3.5 spin" />}
       {children}
@@ -74,7 +74,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       disabled={disabled}
-      className={`ring-focus grid size-8 shrink-0 place-items-center rounded-md border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`ring-focus pressable grid size-8 shrink-0 place-items-center rounded-md border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
         active
           ? "border-[var(--color-accent)]/50 bg-[var(--color-accent)]/12 text-[var(--color-accent)]"
           : tone === "danger"

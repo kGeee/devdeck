@@ -1,18 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Loader2, X, Server, GitBranch, Search, Bot, Network, LayoutGrid } from "lucide-react";
+import { Plus, Loader2, X, Server, GitBranch, Search, Bot, Network, LayoutGrid, Brain } from "lucide-react";
 import type { GitSummary, ProjectView } from "@/lib/types";
 import { STATUS_META } from "./format";
 
-/** Top-level surfaces. "workspace" is the per-project view; the other two are
+/** Top-level surfaces. "workspace" is the per-project view; the others are
  *  cross-project and ignore the rail selection. */
-export type HubView = "workspace" | "runs" | "graph";
+export type HubView = "workspace" | "runs" | "graph" | "memory";
 
 const VIEWS: { id: HubView; label: string; icon: typeof Server }[] = [
   { id: "workspace", label: "Projects", icon: LayoutGrid },
   { id: "runs", label: "Runs", icon: Bot },
   { id: "graph", label: "Graph", icon: Network },
+  { id: "memory", label: "Memory", icon: Brain },
 ];
 
 /**
@@ -71,8 +72,9 @@ export default function ProjectRail({
         </div>
       </div>
 
-      {/* Top-level surfaces */}
-      <div className="flex gap-0.5 border-b border-[var(--color-border)] px-2 py-1.5">
+      {/* Top-level surfaces. A 2×2 grid: four labelled buttons cannot share
+          one row of a 240px rail without overflowing it. */}
+      <div className="grid grid-cols-2 gap-0.5 border-b border-[var(--color-border)] px-2 py-1.5">
         {VIEWS.map((v) => {
           const active = view === v.id;
           const Icon = v.icon;
@@ -81,7 +83,7 @@ export default function ProjectRail({
               key={v.id}
               onClick={() => onViewChange(v.id)}
               aria-pressed={active}
-              className={`ring-focus relative flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] transition-colors cursor-pointer ${
+              className={`ring-focus pressable relative flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] cursor-pointer ${
                 active
                   ? "bg-[var(--color-surface-3)] text-[var(--color-foreground)]"
                   : "text-[var(--color-muted-2)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-muted)]"

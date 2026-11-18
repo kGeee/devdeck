@@ -2,16 +2,15 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { run } from "@/lib/exec";
-import type { AgentProvider, ProviderInfo } from "./types";
+import type { AgentMode, AgentProvider, ProviderInfo } from "./types";
 
 /**
- * How much freedom an agent run gets. One vocabulary across three CLIs that
- * each spell it differently.
- *
+ * One access vocabulary across three CLIs that each spell it differently.
  * "plan" is genuinely read-only; "edit" lets the agent write inside the project
  * but not run unrestricted commands; "full" disables the guardrails entirely.
+ * The type itself lives in types.ts, because sessions record their mode.
  */
-export type AgentMode = "plan" | "edit" | "full";
+export type { AgentMode };
 
 export const MODE_LABELS: Record<AgentMode, string> = {
   plan: "Plan only",

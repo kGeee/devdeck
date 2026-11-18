@@ -14,7 +14,9 @@
 
   --color-foreground: #e9e9ec;
   --color-muted: #9a9aa3;
-  --color-muted-2: #6a6a73;
+  /* Tertiary text is set at 10–11px all over the app, so it must clear the
+     4.5:1 AA ratio on every surface step — #6a6a73 only managed ~3.6:1. */
+  --color-muted-2: #85858f;
 
   --color-border: #1e1e22;
   --color-border-strong: #2d2d34;
@@ -36,7 +38,7 @@
   --color-del-bg: rgba(240, 97, 109, 0.12);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --font-mono: var(--font-jbmono, "JetBrains Mono"), ui-monospace, "SF Mono", Menlo, monospace;
 
   --radius-card: 10px;
 }
@@ -45,12 +47,61 @@
   border-color: var(--color-border);
 }
 
+html {
+  /* Native form controls, scrollbars, and autofill should render dark too —
+     without this the browser paints them for a light page. */
+  color-scheme: dark;
+}
+
 html,
 body {
   background: var(--color-background);
   color: var(--color-foreground);
   font-feature-settings: "cv02", "cv03", "cv04", "ss01";
 }
+
+/* The app is also a PWA on touch devices: kill the 300ms double-tap delay and
+   accidental double-tap zoom on every control in one place. */
+button,
+a,
+input,
+textarea,
+select,
+[role="tab"] {
+  touch-action: manipulation;
+}
+
+/* ── Touch ──────────────────────────────────────────────────────────────────
+   The desktop UI is deliberately dense: 10–11px metadata, 26px chips. On a
+   phone that density is unusable, so controls grow only where the pointer is
+   coarse — the mouse layout is left exactly as it was. */
+@media (pointer: coarse) {
+  button,
+  a[href],
+  [role="button"] {
+    min-height: 36px;
+  }
+  /* Controls that are their own tap target get the full 44px recommendation;
+     inline chips inside a row stay at 36 so a toolbar doesn't become a wall. */
+  button.tap-lg,
+  .tap-lg button {
+    min-height: 44px;
+  }
+  /* iOS zooms the page when a focused input's text is under 16px. */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* ── Safe areas ─────────────────────────────────────────────────────────────
+   viewportFit: "cover" means the page paints under the notch and the home
+   indicator, so anything anchored to an edge has to inset itself. */
+.safe-l { padding-left: env(safe-area-inset-left); }
+.safe-r { padding-right: env(safe-area-inset-right); }
+.safe-b { padding-bottom: env(safe-area-inset-bottom); }
+.safe-t { padding-top: env(safe-area-inset-top); }
 
 /* No ambient gradient. The old radial glows are what made this read as a
    gamer dashboard rather than a tool; depth now comes from the surface
@@ -146,10 +197,30 @@ body {
 
 /* ── Shared primitives ──────────────────────────────────────────────────── */
 
-/* Focus ring used across interactive elements. */
+/* Focus ring used across interactive elements. The offset keeps the ring
+   legible even when the control itself is accent-coloured. */
 .ring-focus:focus-visible {
   outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+
+/* Press feedback for buttons: a hair of scale, transform-only so nothing
+   reflows, and disabled entirely under reduced motion. */
+.pressable {
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    color 150ms ease-out,
+    opacity 150ms ease-out,
+    transform 100ms ease-out;
+}
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pressable:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 /* Diff lines. Background tints rather than solid fills so the mono text keeps

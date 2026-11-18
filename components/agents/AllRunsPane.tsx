@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bot } from "lucide-react";
+import { ArrowLeft, Bot } from "lucide-react";
 import type { AgentSessionSummary } from "@/lib/agents/types";
-import { EmptyState, PaneHeader } from "../ui";
+import { useIsMobile } from "@/lib/use-media-query";
+import { Button, EmptyState, PaneHeader } from "../ui";
 import SessionView from "./SessionView";
 import { ProviderBadge, StatusBadge, formatCost } from "./shared";
 import { relativeTime } from "../format";
@@ -18,6 +19,9 @@ const POLL_MS = 3000;
 export default function AllRunsPane() {
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  // A 288px list beside a run's tree and feed does not fit a phone, so the two
+  // become pages: the list, or the run with a way back to it.
+  const isMobile = useIsMobile();
 
   const load = useCallback(async () => {
     try {
@@ -47,9 +51,14 @@ export default function AllRunsPane() {
     (s) => s.status === "running" || s.status === "starting"
   ).length;
 
+  const showList = !isMobile || !selected;
+  const showDetail = !isMobile || !!selected;
+
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="flex w-72 shrink-0 flex-col border-r border-[var(--color-border)]">
+      <div
+        className={`${showList ? "flex" : "hidden"} w-full shrink-0 flex-col border-r border-[var(--color-border)] md:flex md:w-72`}
+      >
         <PaneHeader title="All runs" count={sessions.length}>
           {liveCount > 0 && (
             <span className="font-mono text-[11px] text-[var(--color-accent)]">
@@ -100,17 +109,37 @@ export default function AllRunsPane() {
         </div>
       </div>
 
-      {selected ? (
-        <SessionView key={selected} sessionId={selected} onCancelled={load} />
-      ) : (
-        <div className="grid flex-1 place-items-center">
-          <EmptyState
-            icon={<Bot className="size-7" />}
-            title="Select a run"
-            hint="Pick one on the left to watch its agents work."
-          />
-        </div>
-      )}
+      {showDetail &&
+        (selected ? (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {isMobile && (
+              <div className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5">
+                <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
+                  <ArrowLeft className="size-3.5" />
+                  All runs
+                </Button>
+              </div>
+            )}
+            <SessionView
+              key={selected}
+              sessionId={selected}
+              onCancelled={load}
+              onResumed={(s) => {
+                setSelected(s.id);
+                void load();
+              }}
+              onOpenSession={setSelected}
+            />
+          </div>
+        ) : (
+          <div className="grid flex-1 place-items-center">
+            <EmptyState
+              icon={<Bot className="size-7" />}
+              title="Select a run"
+              hint="Pick one on the left to watch its agents work."
+            />
+          </div>
+        ))}
     </div>
   );
 }

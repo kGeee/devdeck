@@ -11,6 +11,12 @@ export type AgentProvider = "claude" | "codex" | "gemini";
 export const PROVIDERS: AgentProvider[] = ["claude", "codex", "gemini"];
 
 /**
+ * How much freedom a run gets. Lives here (not providers.ts) because sessions
+ * record the mode they ran with — a follow-up turn must inherit it.
+ */
+export type AgentMode = "plan" | "edit" | "full";
+
+/**
  * Deliberately not reusing ProcessStatus. An agent run is a conversation with
  * a terminal verdict, not a server that is up or down, and "crashed" is the
  * wrong word for a run the model ended by refusing.
@@ -118,6 +124,14 @@ export interface AgentSession {
   cwd: string;
   prompt: string;
   status: AgentStatus;
+  /** Access level the run was launched with. Follow-up turns inherit it. */
+  mode: AgentMode;
+  /**
+   * DevDeck session this one continues, when it was started as a follow-up.
+   * Each follow-up is its own run (fresh process, fresh telemetry) linked into
+   * a thread, rather than events appended to a closed session.
+   */
+  resumedFrom: string | null;
   /** Provider-native session id, once the provider announces one. Enables resume. */
   providerSessionId: string | null;
   model: string | null;

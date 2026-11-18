@@ -141,6 +141,15 @@ export default function AgentsPane({ project }: { project: ProjectView }) {
           sessionId={selected}
           initial={initial}
           onCancelled={loadSessions}
+          onResumed={(s) => {
+            setInitial(s);
+            setSelected(s.id);
+            void loadSessions();
+          }}
+          onOpenSession={(id) => {
+            setInitial(null);
+            setSelected(id);
+          }}
         />
       ) : (
         <div className="grid flex-1 place-items-center">

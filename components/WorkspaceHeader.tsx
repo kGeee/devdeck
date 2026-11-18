@@ -12,6 +12,7 @@ import {
   Terminal,
   Check,
   X,
+  Menu,
 } from "lucide-react";
 import type { ProjectView } from "@/lib/types";
 import { STATUS_META, formatUptime } from "./format";
@@ -27,6 +28,7 @@ export default function WorkspaceHeader({
   onRemove,
   onToggleDock,
   onSetPort,
+  onOpenRail,
 }: {
   project: ProjectView;
   busy: boolean;
@@ -37,6 +39,8 @@ export default function WorkspaceHeader({
   onRemove: () => void;
   onToggleDock: () => void;
   onSetPort: (port: number | null) => Promise<void>;
+  /** Phones only: the rail is an overlay there, so the header opens it. */
+  onOpenRail?: () => void;
 }) {
   const { state } = project;
   const meta = STATUS_META[state.status];
@@ -51,7 +55,14 @@ export default function WorkspaceHeader({
   }, [state.status]);
 
   return (
-    <header className="flex shrink-0 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5">
+    <header className="safe-t flex shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-2 md:gap-3 md:px-4 md:py-2.5">
+      {onOpenRail && (
+        <span className="md:hidden">
+          <IconButton label="Open project list" onClick={onOpenRail}>
+            <Menu className="size-4" />
+          </IconButton>
+        </span>
+      )}
       <div className="flex min-w-0 items-center gap-2.5">
         <span
           className={`size-2 shrink-0 rounded-full ${meta.dot} ${
@@ -71,7 +82,8 @@ export default function WorkspaceHeader({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      {/* Metadata is reference, not action — it yields the row on a phone. */}
+      <div className="hidden min-w-0 flex-1 items-center gap-1.5 sm:flex">
         {project.framework && <Badge tone="blue">{project.framework}</Badge>}
         {project.packageManager && <Badge>{project.packageManager}</Badge>}
         <PortControl
@@ -84,7 +96,7 @@ export default function WorkspaceHeader({
         {project.manual && <Badge>manual</Badge>}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
         {project.runnable ? (
           isActive ? (
             <button

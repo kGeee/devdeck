@@ -90,6 +90,7 @@ export async function POST(req: Request) {
     prompt,
     mode,
     resume: typeof body.resume === "string" ? body.resume : null,
+    resumedFrom: typeof body.resumedFrom === "string" ? body.resumedFrom : null,
   });
 
   return NextResponse.json({ session });
