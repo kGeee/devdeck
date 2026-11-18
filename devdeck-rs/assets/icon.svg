@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- macOS icon grid: 824px body inset 100px, so it sits at Dock scale with the system apps. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#0a0a0b"/>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="184.5" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1"/>
+  <g transform="translate(100 100) scale(1.609375)">
+    <rect x="96" y="104" width="320" height="72" rx="24" fill="none" stroke="#3fb950" stroke-width="24"/>
+    <rect x="96" y="220" width="320" height="72" rx="24" fill="none" stroke="#3fb950" stroke-width="24" opacity="0.62"/>
+    <rect x="96" y="336" width="320" height="72" rx="24" fill="none" stroke="#3fb950" stroke-width="24" opacity="0.34"/>
+    <circle cx="150" cy="140" r="16" fill="#3fb950"/>
+  </g>
+</svg>

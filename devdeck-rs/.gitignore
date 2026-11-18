@@ -1,0 +1,5 @@
+/target
+
+# local snapshot from before the orchestration work, and UI screenshots
+/.devdeck-backup-pre-orch/
+/Claude outputs/
