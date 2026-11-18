@@ -39,6 +39,11 @@ pub struct SessionPanel {
     show_thinking: bool,
     node_filter: Option<String>,
     error: Option<String>,
+    /// Tool calls whose detail is open in the feed.
+    open_tools: HashSet<String>,
+    /// Tool groups switched away from their default (long finished groups
+    /// start folded), keyed by the group's first call.
+    flipped_groups: HashSet<String>,
 }
 
 const RESUME_PROMPT: &str = "DevDeck stopped while you were working, so this run was interrupted. \
@@ -99,6 +104,86 @@ pub struct AgentsState {
     setup: Option<AgentSetup>,
     /// The setup dialog's working copy while it is open.
     setup_draft: Option<AgentSetup>,
+    /// The setup block is unfolded; otherwise it is one summary line.
+    setup_open: bool,
+    /// Text filter over this project's runs.
+    run_query: String,
+    run_filter: RunFilter,
+}
+
+#[derive(Clone, Copy, PartialEq, Default)]
+enum RunFilter {
+    #[default]
+    All,
+    Live,
+    Failed,
+}
+
+impl RunFilter {
+    fn label(self) -> &'static str {
+        match self {
+            RunFilter::All => "All",
+            RunFilter::Live => "Live",
+            RunFilter::Failed => "Failed",
+        }
+    }
+    fn keeps(self, s: &SessionSummary) -> bool {
+        match self {
+            RunFilter::All => true,
+            RunFilter::Live => s.status.live(),
+            RunFilter::Failed => s.status == AgentStatus::Failed,
+        }
+    }
+}
+
+/// Order runs so each follow-up sits under the run it continues. Input is
+/// newest first; a thread takes the place of its newest run, and reads oldest
+/// to newest inside. Returns each run with whether it is a follow-up.
+fn thread_runs(list: &[SessionSummary]) -> Vec<(&SessionSummary, bool)> {
+    use std::collections::HashMap;
+    let by_id: HashMap<&str, &SessionSummary> = list.iter().map(|s| (s.id.as_str(), s)).collect();
+    let root_of = |s: &SessionSummary| -> String {
+        let mut cur = s;
+        // Bounded: a damaged archive must not be able to loop this forever.
+        for _ in 0..list.len() {
+            match cur.resumed_from.as_deref().and_then(|p| by_id.get(p)) {
+                Some(parent) if parent.id != cur.id => cur = parent,
+                _ => break,
+            }
+        }
+        cur.id.clone()
+    };
+    let mut order: Vec<String> = Vec::new();
+    let mut threads: HashMap<String, Vec<&SessionSummary>> = HashMap::new();
+    for s in list {
+        let root = root_of(s);
+        if !threads.contains_key(&root) {
+            order.push(root.clone());
+        }
+        threads.entry(root).or_default().push(s);
+    }
+    let mut out = Vec::with_capacity(list.len());
+    for root in order {
+        let mut members = threads.remove(&root).unwrap_or_default();
+        members.sort_by_key(|s| (s.id != root, s.started_at));
+        for s in members {
+            out.push((s, s.id != root));
+        }
+    }
+    out
+}
+
+/// A tool call's duration: milliseconds while they mean something, then
+/// seconds, then minutes.
+fn fmt_dur(ms: i64) -> String {
+    let ms = ms.max(0);
+    if ms < 1000 {
+        format!("{ms}ms")
+    } else if ms < 60_000 {
+        format!("{:.1}s", ms as f64 / 1000.0)
+    } else {
+        format_uptime(Some(0), ms)
+    }
 }
 
 impl AgentsState {
@@ -113,6 +198,9 @@ impl AgentsState {
             starting: None,
             setup: None,
             setup_draft: None,
+            setup_open: false,
+            run_query: String::new(),
+            run_filter: RunFilter::All,
             prompt: String::new(),
             recall: Loader::new(),
             recall_for: String::new(),
@@ -281,18 +369,54 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
             ui.add_space(10.0);
             horizontal_rule(ui);
             ui.add_space(8.0);
-            section_label(ui, "Runs in this project");
             let list = a.history.get().unwrap_or_default();
+            let live = list.iter().filter(|s| s.status.live()).count();
+            ui.horizontal(|ui| {
+                section_label(ui, "Runs in this project");
+                if !list.is_empty() {
+                    ui.label(faint(if live > 0 { format!("{} · {live} live", list.len()) } else { list.len().to_string() }));
+                }
+            });
+            if !list.is_empty() {
+                ui.horizontal(|ui| {
+                    let w = (ui.available_width() - 168.0).max(90.0);
+                    text_input(ui, &mut a.run_query, "Filter runs…", w);
+                    for f in [RunFilter::All, RunFilter::Live, RunFilter::Failed] {
+                        if chip(ui, f.label(), a.run_filter == f, ACCENT, true).clicked() {
+                            a.run_filter = f;
+                        }
+                    }
+                });
+            }
+            let q = a.run_query.trim().to_lowercase();
+            let filtering = !q.is_empty() || a.run_filter != RunFilter::All;
+            // Threads only make sense on the whole list: a filter can keep a
+            // follow-up and drop the run it continues.
+            let rows: Vec<(&SessionSummary, bool)> = if filtering {
+                list.iter()
+                    .filter(|s| a.run_filter.keeps(s))
+                    .filter(|s| q.is_empty() || s.prompt.to_lowercase().contains(&q) || s.worktree_branch.as_deref().unwrap_or("").to_lowercase().contains(&q))
+                    .map(|s| (s, false))
+                    .collect()
+            } else {
+                thread_runs(&list)
+            };
+            let mut open: Option<String> = None;
             egui::ScrollArea::vertical().id_salt("agent-runs").auto_shrink([false, false]).show(ui, |ui| {
                 if list.is_empty() {
                     ui.label(faint("No runs yet."));
+                } else if rows.is_empty() {
+                    ui.label(faint("No runs match."));
                 }
-                for s in &list {
-                    if session_row(ui, s, a.panel.id.as_deref() == Some(&s.id), false) {
-                        a.panel.open(&s.id);
+                for (s, follow_up) in &rows {
+                    if session_row(ui, s, a.panel.id.as_deref() == Some(&s.id), false, *follow_up) {
+                        open = Some(s.id.clone());
                     }
                 }
             });
+            if let Some(id) = open {
+                a.panel.open(&id);
+            }
         });
 
     egui::CentralPanel::default().frame(egui::Frame::new().fill(BG)).show_inside(ui, |ui| {
@@ -329,7 +453,7 @@ fn composer(ui: &mut egui::Ui, p: &ProjectInfo, a: &mut AgentsState, provs: &[Pr
     let r = ui.add(
         egui::TextEdit::multiline(&mut a.prompt)
             .hint_text(RichText::new(format!("Ask {} to do something in {}…", a.provider.short(), p.name)).color(MUTED_2))
-            .desired_rows(4)
+            .desired_rows(5)
             .desired_width(f32::INFINITY),
     );
     if r.changed() {
@@ -363,34 +487,58 @@ fn composer(ui: &mut egui::Ui, p: &ProjectInfo, a: &mut AgentsState, provs: &[Pr
         });
     }
 
+    // Setup is one line until it is wanted: what the next run will use, and
+    // a click to change it.
     if let Some(s) = a.setup.as_mut() {
-        if agent_setup::composer_block(ui, a.provider, s, &mut a.model, &mut a.budget) {
+        let mut line = if setup::supports_agents(a.provider) {
+            s.summary()
+        } else {
+            match a.model.trim() {
+                "" => "CLI default model".to_string(),
+                m => m.to_string(),
+            }
+        };
+        match a.budget.trim().trim_start_matches('$').trim() {
+            "" => line.push_str(" · no budget"),
+            b => line.push_str(&format!(" · budget ${b}")),
+        }
+        let open = a.setup_open;
+        let (resp, _) = row(ui, false, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(if open { "⏷" } else { "⏵" }).size(10.0).color(MUTED_2));
+                ui.label(RichText::new("SETUP").size(10.5).color(MUTED_2).strong());
+                ui.add(egui::Label::new(mono(&line).size(11.5).color(FG)).truncate());
+            });
+        });
+        if resp.on_hover_text("Model, advisor, subagents and budget for the next run").clicked() {
+            a.setup_open = !open;
+        }
+        if a.setup_open && agent_setup::composer_block(ui, a.provider, s, &mut a.model, &mut a.budget) {
             a.setup_draft = Some(s.clone());
         }
     }
-    ui.horizontal_wrapped(|ui| {
-        let wt_color = if a.in_worktree { FG } else { MUTED };
-        ui.checkbox(&mut a.in_worktree, RichText::new("Own worktree").size(12.0).color(wt_color)).on_hover_text(
-            "Run on a new branch in its own git worktree, so it cannot collide with your checkout or with another run. \
-             Review, merge or discard the result from the Changes tab. Start a Plan run here too if you mean to approve it later: \
-             follow-ups continue in the same folder.",
-        );
-    });
 
     let active = provs.iter().find(|x| x.id == a.provider);
     let can = !a.prompt.trim().is_empty() && active.map(|x| x.ready).unwrap_or(false) && a.starting.is_none();
+    if a.mode == Mode::Full {
+        ui.label(RichText::new("⚠ Full access — the agent can run any command on your machine.").size(11.0).color(RED));
+    }
     ui.horizontal(|ui| {
         if a.starting.is_some() {
             spinner_label(ui, "Preparing worktree…");
-        } else if a.mode == Mode::Full {
-            ui.label(RichText::new("⚠ Full access — the agent can run any command on your machine.").size(11.0).color(RED));
         } else {
-            ui.label(faint(a.mode.hint()));
+            let wt_color = if a.in_worktree { FG } else { MUTED };
+            ui.checkbox(&mut a.in_worktree, RichText::new("Own worktree").size(12.0).color(wt_color)).on_hover_text(
+                "Run on a new branch in its own git worktree, so it cannot collide with your checkout or with another run. \
+                 Review, merge or discard the result from the Changes tab. Start a Plan run here too if you mean to approve it later: \
+                 follow-ups continue in the same folder.",
+            );
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if (button(ui, "Run", Variant::Primary, can).on_hover_text("⌘/Ctrl + Enter").clicked() || (submit && can)) && can {
+            if (button(ui, "Run", Variant::Primary, can).on_hover_text(a.mode.hint()).clicked() || (submit && can)) && can {
                 launch(p, a);
             }
+            ui.label(faint(if cfg!(target_os = "macos") { "⌘ Enter" } else { "Ctrl Enter" }));
         });
     });
     if let Some(r) = active.and_then(|x| (!x.ready).then(|| x.reason.clone()).flatten()) {
@@ -424,30 +572,40 @@ fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// One row in a session list. Returns true when clicked.
-fn session_row(ui: &mut egui::Ui, s: &SessionSummary, selected: bool, show_project: bool) -> bool {
+/// One row in a session list. Returns true when clicked. A follow-up is
+/// indented under the run it continues.
+fn session_row(ui: &mut egui::Ui, s: &SessionSummary, selected: bool, show_project: bool, follow_up: bool) -> bool {
+    let indent = if follow_up { 14.0 } else { 0.0 };
+    let color = status_color(s.status, s.source);
     let (resp, _) = row(ui, selected, |ui| {
         ui.horizontal(|ui| {
-            dot(ui, status_color(s.status, s.source), s.status.live());
-            ui.add(egui::Label::new(RichText::new(truncate(&s.prompt, 120)).size(12.5)).truncate());
+            ui.add_space(indent);
+            if follow_up {
+                ui.label(RichText::new("↳").size(11.0).color(MUTED_2));
+            }
+            dot(ui, color, s.status.live());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let when = if s.status.live() { format_uptime(Some(s.started_at), now_ms()) } else { relative_time(s.started_at) };
+                ui.label(faint(when));
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(truncate(&s.prompt, 120)).size(12.5)).truncate());
+                });
+            });
         });
         ui.horizontal(|ui| {
-            ui.add_space(14.0);
-            let mut meta = vec![s.provider.short().to_string()];
+            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.add_space(indent + 16.0);
+            ui.label(RichText::new(status_label(s.status, s.source)).size(11.0).color(color));
+            let mut meta = Vec::new();
+            if show_project {
+                meta.push(s.project.clone());
+            }
+            meta.push(s.provider.short().to_string());
             if s.source == Source::Terminal {
                 meta.push("terminal".into());
             }
             if s.worktree_branch.is_some() {
                 meta.push("worktree".into());
-            }
-            if show_project {
-                meta.insert(0, s.project.clone());
-            }
-            meta.push(status_label(s.status, s.source).into());
-            if s.status.live() {
-                meta.push(format_uptime(Some(s.started_at), now_ms()));
-            } else {
-                meta.push(relative_time(s.started_at));
             }
             meta.push(format!("{} tools", s.tool_calls));
             if s.subagents > 0 {
@@ -458,11 +616,11 @@ fn session_row(ui: &mut egui::Ui, s: &SessionSummary, selected: bool, show_proje
                 (Some(c), None) => meta.push(format!("${c:.2}")),
                 _ => {}
             }
-            ui.label(faint(meta.join(" · ")));
+            ui.add(egui::Label::new(faint(format!("· {}", meta.join(" · ")))).truncate());
         });
         if let Some(act) = &s.activity {
             ui.horizontal(|ui| {
-                ui.add_space(14.0);
+                ui.add_space(indent + 16.0);
                 ui.add(egui::Label::new(RichText::new(act).size(11.0).color(AMBER)).truncate());
             });
         }
@@ -760,10 +918,6 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
 
     // Feed
     egui::CentralPanel::default().frame(egui::Frame::new().fill(BG)).show_inside(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.add_space(10.0);
-            ui.checkbox(&mut panel.show_thinking, RichText::new("Show thinking").size(11.5).color(MUTED));
-        });
         let filter = panel.node_filter.clone();
         let mut items: Vec<(i64, FeedItem)> = Vec::new();
         for m in &s.messages {
@@ -777,17 +931,49 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
             }
         }
         items.sort_by_key(|(t, _)| *t);
+
+        // Consecutive tool calls become one group, so what the agent said
+        // stands apart from what it did.
+        let mut blocks: Vec<Block> = Vec::new();
+        for (_, it) in &items {
+            match it {
+                FeedItem::Msg(m) => blocks.push(Block::Msg(m)),
+                FeedItem::Tool(c) => match blocks.last_mut() {
+                    Some(Block::Tools(v)) => v.push(c),
+                    _ => blocks.push(Block::Tools(vec![c])),
+                },
+            }
+        }
+        let (calls, failed) = items.iter().fold((0, 0), |(n, f), (_, it)| match it {
+            FeedItem::Tool(c) => (n + 1, f + (c.status == ToolStatus::Error) as usize),
+            _ => (n, f),
+        });
+
+        ui.horizontal(|ui| {
+            ui.add_space(10.0);
+            ui.checkbox(&mut panel.show_thinking, RichText::new("Show thinking").size(11.5).color(MUTED));
+            if calls > 0 {
+                ui.label(faint(format!("{calls} tool call{}", if calls == 1 { "" } else { "s" })));
+            }
+            if failed > 0 {
+                ui.label(RichText::new(format!("{failed} failed")).size(11.0).color(RED));
+            }
+            if !panel.open_tools.is_empty() && small_button(ui, "Collapse all").clicked() {
+                panel.open_tools.clear();
+            }
+        });
         let node_name = |id: &str| s.nodes.iter().find(|n| n.id == id).map(|n| n.name.clone()).unwrap_or_default();
+        let last = blocks.len().saturating_sub(1);
 
         egui::ScrollArea::vertical().id_salt(("feed", &s.id)).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
             egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 6)).show(ui, |ui| {
                 ui.set_max_width(ui.available_width());
-                if items.is_empty() {
+                if blocks.is_empty() {
                     ui.label(faint(if s.status.live() { "Waiting for the first event…" } else { "No events recorded." }));
                 }
-                for (_, it) in &items {
-                    match it {
-                        FeedItem::Msg(m) => {
+                for (i, block) in blocks.iter().enumerate() {
+                    match block {
+                        Block::Msg(m) => {
                             let thinking = m.kind == MessageKind::Thinking;
                             let user = m.kind == MessageKind::User;
                             egui::Frame::new()
@@ -805,51 +991,187 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
                                 });
                             ui.add_space(4.0);
                         }
-                        FeedItem::Tool(c) => {
-                            ui.horizontal(|ui| {
-                                let col = match c.status {
-                                    ToolStatus::Running => AMBER,
-                                    ToolStatus::Ok => ACCENT,
-                                    ToolStatus::Error => RED,
-                                };
-                                dot(ui, col, c.status == ToolStatus::Running);
-                                let ecol = match c.effect {
-                                    ToolEffect::Write => AMBER,
-                                    ToolEffect::Execute => VIOLET,
-                                    ToolEffect::Network => BLUE,
-                                    ToolEffect::Delegate => BLUE,
-                                    _ => MUTED,
-                                };
-                                let advisor = c.effect == ToolEffect::Delegate && s.nodes.iter().any(|n| n.id == c.id && agent_setup::is_advisor(&n.name));
-                                if advisor {
-                                    ui.label(mono("Advisor").size(11.5).color(AMBER));
-                                } else {
-                                    ui.label(mono(&c.name).size(11.5).color(ecol));
-                                }
-                                if c.node_id != "root" {
-                                    ui.label(RichText::new(node_name(&c.node_id)).size(10.5).color(BLUE));
-                                }
-                                if let Some(end) = c.ended_at {
-                                    ui.label(faint(format!("{:.1}s", (end - c.started_at) as f64 / 1000.0)));
-                                }
-                                let r = ui.add(egui::Label::new(mono(&c.summary).size(11.5).color(FG)).truncate());
-                                if let Some(res) = &c.result {
-                                    r.on_hover_text(res);
-                                }
-                            });
-                            if c.status == ToolStatus::Error {
-                                if let Some(res) = &c.result {
-                                    ui.horizontal(|ui| {
-                                        ui.add_space(14.0);
-                                        ui.add(egui::Label::new(RichText::new(res).size(11.0).color(RED)).truncate());
-                                    });
-                                }
-                            }
+                        Block::Tools(group) => {
+                            // The group still being added to stays open.
+                            let growing = i == last && s.status.live();
+                            tool_group(ui, &s, group, growing, &node_name, &mut panel.open_tools, &mut panel.flipped_groups, sig);
+                            ui.add_space(4.0);
                         }
                     }
                 }
             });
         });
+    });
+}
+
+enum Block<'a> {
+    Msg(&'a AgentMessage),
+    Tools(Vec<&'a ToolCall>),
+}
+
+/// Groups longer than this fold to a one-line summary once they are finished.
+const FOLD_TOOLS_OVER: usize = 6;
+/// Most of a tool result shown in the feed; the rest is in the raw stream.
+const TOOL_RESULT_CHARS: usize = 20_000;
+
+/// "Read 5 · Edit 3 · Bash 2", most used first.
+fn tool_breakdown(group: &[&ToolCall]) -> String {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for c in group {
+        match counts.iter_mut().find(|(n, _)| *n == c.name) {
+            Some(e) => e.1 += 1,
+            None => counts.push((&c.name, 1)),
+        }
+    }
+    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut parts: Vec<String> = counts.iter().take(4).map(|(n, k)| format!("{n} {k}")).collect();
+    if counts.len() > 4 {
+        parts.push(format!("+{} more", counts.len() - 4));
+    }
+    parts.join(" · ")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tool_group(
+    ui: &mut egui::Ui,
+    s: &AgentSession,
+    group: &[&ToolCall],
+    growing: bool,
+    node_name: &dyn Fn(&str) -> String,
+    open_tools: &mut HashSet<String>,
+    flipped: &mut HashSet<String>,
+    sig: &mut Signals,
+) {
+    let Some(first) = group.first() else { return };
+    let foldable = group.len() > FOLD_TOOLS_OVER;
+    let folded = foldable && ((!growing) ^ flipped.contains(&first.id));
+    let inner = egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 0, top: 0, bottom: 0 }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 1.0;
+        if foldable {
+            let failed = group.iter().filter(|c| c.status == ToolStatus::Error).count();
+            let took: i64 = group.iter().filter_map(|c| c.ended_at.map(|e| e - c.started_at)).sum();
+            let (resp, _) = row(ui, false, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(if folded { "⏵" } else { "⏷" }).size(10.0).color(MUTED_2));
+                    ui.label(RichText::new(format!("{} tool calls", group.len())).size(11.5).color(MUTED));
+                    if failed > 0 {
+                        ui.label(RichText::new(format!("{failed} failed")).size(11.0).color(RED));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(faint(fmt_dur(took)));
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(faint(tool_breakdown(group))).truncate());
+                        });
+                    });
+                });
+            });
+            if resp.clicked() && !flipped.remove(&first.id) {
+                flipped.insert(first.id.clone());
+            }
+        }
+        if folded {
+            return;
+        }
+        for c in group {
+            tool_row(ui, s, c, node_name, open_tools, sig);
+        }
+    });
+    // A rule down the side marks the group as one stretch of work.
+    let r = inner.response.rect;
+    ui.painter().vline(r.left() + 1.0, r.y_range(), egui::Stroke::new(1.0_f32, BORDER_STRONG));
+}
+
+fn tool_row(ui: &mut egui::Ui, s: &AgentSession, c: &ToolCall, node_name: &dyn Fn(&str) -> String, open_tools: &mut HashSet<String>, sig: &mut Signals) {
+    let open = open_tools.contains(&c.id);
+    let (resp, _) = row(ui, open, |ui| {
+        ui.horizontal(|ui| {
+            let col = match c.status {
+                ToolStatus::Running => AMBER,
+                ToolStatus::Ok => ACCENT,
+                ToolStatus::Error => RED,
+            };
+            dot(ui, col, c.status == ToolStatus::Running);
+            let ecol = match c.effect {
+                ToolEffect::Write => AMBER,
+                ToolEffect::Execute => VIOLET,
+                ToolEffect::Network => BLUE,
+                ToolEffect::Delegate => BLUE,
+                _ => MUTED,
+            };
+            let advisor = c.effect == ToolEffect::Delegate && s.nodes.iter().any(|n| n.id == c.id && agent_setup::is_advisor(&n.name));
+            if advisor {
+                ui.label(mono("Advisor").size(11.5).color(AMBER));
+            } else {
+                ui.label(mono(&c.name).size(11.5).color(ecol));
+            }
+            if c.node_id != "root" {
+                ui.label(RichText::new(node_name(&c.node_id)).size(10.5).color(BLUE));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                match c.ended_at {
+                    Some(end) => ui.label(faint(fmt_dur(end - c.started_at))),
+                    None => ui.label(RichText::new(fmt_dur(now_ms() - c.started_at)).size(11.0).color(AMBER)),
+                };
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(mono(&c.summary).size(11.5).color(FG)).truncate());
+                });
+            });
+        });
+        // A failure says why without needing to be opened.
+        if c.status == ToolStatus::Error && !open {
+            if let Some(res) = &c.result {
+                ui.horizontal(|ui| {
+                    ui.add_space(16.0);
+                    ui.add(egui::Label::new(RichText::new(crate::util::first_line(res, 240)).size(11.0).color(RED)).truncate());
+                });
+            }
+        }
+    });
+    if resp.clicked() && !open_tools.remove(&c.id) {
+        open_tools.insert(c.id.clone());
+    }
+    if !open {
+        return;
+    }
+    egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 8, top: 2, bottom: 8 }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 5.0;
+        ui.add(egui::Label::new(mono(&c.summary).size(11.5).color(FG)).wrap().selectable(true));
+        if let Some(p) = &c.path {
+            let shown = crate::util::rel_display(&s.cwd, p);
+            if !c.summary.contains(&shown) {
+                ui.add(egui::Label::new(mono(shown).size(11.0).color(MUTED)).wrap().selectable(true));
+            }
+        }
+        match c.result.as_deref().filter(|r| !r.trim().is_empty()) {
+            Some(res) => {
+                let total = res.chars().count();
+                let shown: String = res.chars().take(TOOL_RESULT_CHARS).collect();
+                egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0_f32, BORDER)).corner_radius(5).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    egui::ScrollArea::vertical().id_salt(("tool-result", &c.id)).max_height(240.0).show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(RichText::new(shown).monospace().size(11.0).color(if c.status == ToolStatus::Error { RED } else { MUTED }))
+                                .wrap()
+                                .selectable(true),
+                        );
+                    });
+                });
+                ui.horizontal(|ui| {
+                    if small_button(ui, "Copy output").clicked() {
+                        ui.ctx().copy_text(res.to_string());
+                        sig.toast("Output copied");
+                    }
+                    if total > TOOL_RESULT_CHARS {
+                        ui.label(faint(format!("Showing the first {} of {} characters. Raw has the rest.", fmt_count(TOOL_RESULT_CHARS as i64), fmt_count(total as i64))));
+                    }
+                });
+            }
+            None => {
+                ui.label(faint(if c.status == ToolStatus::Running { "Still running…" } else { "No output was recorded for this call." }));
+            }
+        }
     });
 }
 
@@ -1043,7 +1365,7 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
                         }
                 }) {
                     shown += 1;
-                    if session_row(ui, s, rs.panel.id.as_deref() == Some(&s.id), true) {
+                    if session_row(ui, s, rs.panel.id.as_deref() == Some(&s.id), true, false) {
                         rs.panel.open(&s.id);
                     }
                 }
@@ -1414,6 +1736,98 @@ mod tests {
         for want in ["Runs", "waiting on you", "spent today", "Needs you", "Worktrees", "Pick a run"] {
             assert!(t.contains(want), "missing {want:?}:\n{t}");
         }
+    }
+
+    fn tool(id: &str, name: &str, at: i64, status: ToolStatus, result: Option<&str>) -> ToolCall {
+        ToolCall {
+            id: id.into(),
+            node_id: "root".into(),
+            name: name.into(),
+            effect: ToolEffect::Read,
+            summary: format!("summary-{id}"),
+            started_at: at,
+            ended_at: Some(at + 250),
+            status,
+            result: result.map(Into::into),
+            path: None,
+            host: None,
+        }
+    }
+
+    #[test]
+    fn a_long_finished_tool_group_folds_to_a_summary() {
+        let mut s = session(Source::DevDeck);
+        // Eight calls between the two messages (at 2 and 3 000).
+        s.messages[1].at = 3_000;
+        s.tool_calls = (0..8).map(|i| tool(&format!("t{i}"), if i < 5 { "Read" } else { "Bash" }, 10 + i, ToolStatus::Ok, Some("out"))).collect();
+        let t = render(s.clone());
+        assert!(t.contains("8 tool calls"), "{t}");
+        assert!(t.contains("Read 5 · Bash 3"), "{t}");
+        assert!(!t.contains("summary-t0"), "folded group still lists its calls:\n{t}");
+
+        // A short group is listed in full, and a failure explains itself.
+        s.tool_calls.truncate(2);
+        s.tool_calls[1].status = ToolStatus::Error;
+        s.tool_calls[1].result = Some("permission denied".into());
+        let t = render(s);
+        assert!(t.contains("summary-t0") && t.contains("summary-t1"), "{t}");
+        assert!(t.contains("permission denied") && t.contains("1 failed"), "{t}");
+    }
+
+    /// Where a painted string starts, for layout assertions.
+    fn position_of(out: &egui::FullOutput, needle: &str) -> Option<egui::Pos2> {
+        fn walk(shape: &egui::Shape, needle: &str) -> Option<egui::Pos2> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == needle => Some(t.pos),
+                egui::Shape::Vec(v) => v.iter().find_map(|s| walk(s, needle)),
+                _ => None,
+            }
+        }
+        out.shapes.iter().find_map(|c| walk(&c.shape, needle))
+    }
+
+    #[test]
+    fn a_tool_row_puts_its_duration_at_the_right_edge() {
+        let mut s = session(Source::DevDeck);
+        s.tool_calls = vec![tool("t0", "Read", 10, ToolStatus::Ok, Some("out"))];
+        let ctx = egui::Context::default();
+        let mut panel = SessionPanel { id: Some(s.id.clone()), cached: Some((1, s)), ..Default::default() };
+        let input = || egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), ..Default::default() };
+        let mut frame = None;
+        for _ in 0..3 {
+            frame = Some(ctx.run(input(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| session_view(ui, &mut panel, None, &mut Signals::default()));
+            }));
+        }
+        let frame = frame.unwrap();
+        let (name, summary, took) = (position_of(&frame, "Read").unwrap(), position_of(&frame, "summary-t0").unwrap(), position_of(&frame, "250ms").unwrap());
+        assert!(name.x < summary.x && summary.x < took.x, "{name:?} {summary:?} {took:?}");
+        assert!(summary.x - name.x < 120.0, "summary should follow the tool name: {name:?} {summary:?}");
+        assert!(took.x > 1300.0 && took.x < 1400.0, "duration should sit at the right edge: {took:?}");
+        assert!((name.y - took.y).abs() < 6.0 && (name.y - summary.y).abs() < 6.0, "one line: {name:?} {summary:?} {took:?}");
+    }
+
+    #[test]
+    fn follow_ups_sit_under_the_run_they_continue() {
+        let run = |id: &str, at: i64, from: Option<&str>| {
+            let mut s = session(Source::DevDeck);
+            s.id = id.into();
+            s.started_at = at;
+            s.resumed_from = from.map(Into::into);
+            SessionSummary::of(&s)
+        };
+        // Newest first, as history() returns them.
+        let list = vec![run("c", 30, Some("a")), run("b", 20, None), run("a2", 15, Some("a")), run("a", 10, None), run("orphan", 5, Some("gone"))];
+        let got: Vec<(String, bool)> = thread_runs(&list).into_iter().map(|(s, f)| (s.id.clone(), f)).collect();
+        let want = [("a", false), ("a2", true), ("c", true), ("b", false), ("orphan", false)];
+        assert_eq!(got, want.map(|(i, f)| (i.to_string(), f)));
+    }
+
+    #[test]
+    fn durations_keep_their_precision() {
+        assert_eq!(fmt_dur(40), "40ms");
+        assert_eq!(fmt_dur(1_500), "1.5s");
+        assert_eq!(fmt_dur(125_000), "2m 5s");
     }
 
     #[test]
