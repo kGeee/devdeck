@@ -109,7 +109,7 @@ AL="$SRC/agentlog"
 (
   cd "$AL"
   if [[ -f pnpm-lock.yaml ]]; then
-    PM="corepack pnpm"
+    PM="corepack pnpm@$PNPM_VERSION"
     $PM install --frozen-lockfile
     $PM run build
     rm -rf node_modules
@@ -151,7 +151,13 @@ shopt -u nullglob
 # ── explorer (agent-log-db/web) ─────────────────────────────────────────
 if [[ $WITH_EXPLORER == 1 ]]; then
   say "Building explorer"
-  (cd "$AL/web" && npm ci && npm run build && npm prune --omit=dev && rm -rf .next/cache)
+  # The explorer refuses to load without a reader URL, and `next build` loads
+  # every route. The export has no .env, so give the build a placeholder; the
+  # real value is read from the environment when the server starts and nothing
+  # connects during the build.
+  (cd "$AL/web" && npm ci \
+    && DATABASE_URL_AGENT_READER="${DATABASE_URL_AGENT_READER:-postgres://build:build@localhost/build}" npm run build \
+    && npm prune --omit=dev && rm -rf .next/cache)
 fi
 
 # ── clawd ───────────────────────────────────────────────────────────────
