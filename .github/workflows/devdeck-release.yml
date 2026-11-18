@@ -1,0 +1,97 @@
+# Builds, signs and notarizes DevDeck.app (devdeck-rs) and attaches the .dmg
+# to a GitHub Release. Trigger: push a tag like `devdeck-v0.2.0`.
+#
+# Needs, in repo secrets:
+#   SIBLING_REPOS_TOKEN        read access to agent-log-db and clawd (if private)
+#   MACOS_CERT_P12_BASE64      Developer ID Application cert, base64 .p12
+#   MACOS_CERT_PASSWORD        its password
+#   MACOS_SIGN_IDENTITY        "Developer ID Application: Name (TEAMID)"
+#   NOTARY_KEY_P8_BASE64       App Store Connect API key, base64 .p8
+#   NOTARY_KEY_ID, NOTARY_ISSUER
+# Without the signing secrets the job still produces an ad-hoc-signed .dmg.
+name: devdeck-release
+
+on:
+  push:
+    tags: ["devdeck-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-14 # Apple Silicon
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      HAS_REPO_TOKEN: ${{ secrets.SIBLING_REPOS_TOKEN != '' }}
+      HAS_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
+      HAS_NOTARY: ${{ secrets.NOTARY_KEY_P8_BASE64 != '' }}
+    defaults:
+      run:
+        working-directory: devdeck-rs
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: devdeck-rs
+
+      - name: Let git clone private sibling repos
+        if: env.HAS_REPO_TOKEN == 'true'
+        env:
+          TOKEN: ${{ secrets.SIBLING_REPOS_TOKEN }}
+        run: git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "https://github.com/"
+
+      - name: Import signing certificate
+        if: env.HAS_CERT == 'true'
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/build.keychain-db"
+          KC_PASS=$(uuidgen)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+
+      - name: Write notary key
+        if: env.HAS_NOTARY == 'true'
+        env:
+          P8: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+        run: echo "$P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+
+      - name: Build release
+        env:
+          CI: "1"
+          ARCH: ${{ matrix.arch }}
+          DEVDECK_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [ -f "$RUNNER_TEMP/notary.p8" ]; then export NOTARY_KEY="$RUNNER_TEMP/notary.p8"; fi
+          ./scripts/release.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevDeck-${{ matrix.arch }}
+          path: devdeck-rs/target/dist/*.dmg
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "DevDeck ${GITHUB_REF_NAME#devdeck-v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" target/dist/*.dmg --clobber
