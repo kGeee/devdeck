@@ -162,6 +162,7 @@ pub struct App {
     project_poll: Every,
     summary_poll: Every,
     terminal_poll: Every,
+    noon_poll: Every,
     /// Captured turns that are not reaching memory. Shown on every view:
     /// this failure is silent everywhere else.
     alert: Loader<Option<PipelineAlert>>,
@@ -224,6 +225,7 @@ impl App {
             project_poll: Every::new(Duration::from_secs(2)),
             summary_poll: Every::new(Duration::from_secs(20)),
             terminal_poll: Every::new(transcripts::POLL),
+            noon_poll: Every::new(crate::agents::noon::POLL),
             alert: Loader::new(),
             selected: None,
             tab: Tab::Overview,
@@ -825,6 +827,9 @@ impl eframe::App for App {
         }
         if self.terminal_poll.due() {
             transcripts::refresh_async();
+        }
+        if self.noon_poll.due() {
+            crate::agents::noon::refresh_async();
         }
         self.alert.ensure(Duration::from_secs(20), agentlog::pipeline_alert);
         ctx.request_repaint_after(self.project_poll.period());

@@ -129,6 +129,29 @@ main model, not a hard limit. The run view shows each node's model, advisor
 consults in the feed, and spend split by model (from the CLI's `modelUsage`
 at the end, tokens while live). Codex and Gemini take only a model.
 
+## Noon tasks
+
+If [Noon](https://github.com/snehith01001110/atlas) is used on this Mac, the
+agents it launches appear in Runs, Graph and each project's Agents tab,
+filed under the repository they belong to and marked **Noon**. DevDeck only
+observes them: there is no cancel, follow-up or resume command, because Noon
+owns the conversation.
+
+Noon knows what a transcript cannot say, so its state replaces DevDeck's
+guess: *working*, *needs approval*, *asked a question*, *waiting for you*,
+*in review*, *ended*, plus how many files the task has changed. A task
+stopped at a permission prompt or a question gets a **Needs you** card whose
+button brings Noon to the front (Noon has no link to a single task).
+
+A Claude Code task has a transcript, so it shows its full feed. A task
+without one (Codex) shows its header only.
+
+DevDeck reads this from `atlas-runtime tasks`, a read-only export. It looks
+for the runtime in the installed Noon.app, then in a local build at
+`~/dev/atlas/Runtime/target`; set `DEVDECK_NOON_RUNTIME` to use another, and
+`DEVDECK_NOON_DATA` for another data folder. A runtime older than the export
+is reported under the **Noon** filter in Runs.
+
 ## Runs in their own worktree
 
 Tick **Own worktree** in the composer and the run gets a fresh linked

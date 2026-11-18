@@ -586,12 +586,14 @@ struct Entry {
     b: Builder,
     live: bool,
     roots_ver: u64,
+    /// What Noon reported when this was last published.
+    noon_ver: u64,
     version: u64,
 }
 
 impl Entry {
     fn new(session_id: &str) -> Self {
-        Self { id: format!("{ID_PREFIX}{session_id}"), b: Builder::new(session_id), live: false, roots_ver: 0, version: 0 }
+        Self { id: format!("{ID_PREFIX}{session_id}"), b: Builder::new(session_id), live: false, roots_ver: 0, noon_ver: 0, version: 0 }
     }
 }
 
@@ -667,6 +669,7 @@ pub fn refresh() {
     // A run DevDeck launched also leaves a transcript; it is already listed.
     let launched = super::manager::agents().launched_ids();
     let (roots_ver, roots) = roots().read().unwrap().clone();
+    let noon_ver = super::noon::version();
     let mut kept: HashSet<PathBuf> = HashSet::new();
     let mut shown: HashSet<String> = HashSet::new();
     let mut live_n = 0;
@@ -706,16 +709,28 @@ pub fn refresh() {
             continue;
         }
         shown.insert(e.id.clone());
-        let live = e.b.mid_turn() && now - latest < LIVE_WINDOW_MS;
+        // A session in a Noon task's workspace is that task. Noon knows
+        // whether the agent is running; a transcript can only guess from how
+        // recently it grew.
+        let noon = super::noon::for_workspace(&e.b.s.cwd);
+        let live = match &noon {
+            Some((n, _)) if !n.live => false,
+            Some((n, _)) if n.needs.is_none() => true,
+            _ => e.b.mid_turn() && now - latest < LIVE_WINDOW_MS,
+        };
         if live {
             live_n += 1;
         }
-        if e.b.dirty || live != e.live || e.roots_ver != roots_ver || e.version == 0 {
+        if e.b.dirty || live != e.live || e.roots_ver != roots_ver || e.noon_ver != noon_ver || e.version == 0 {
             e.b.dirty = false;
             e.live = live;
             e.roots_ver = roots_ver;
+            e.noon_ver = noon_ver;
             e.version += 1;
-            let session = e.b.snapshot(live, project_for(&roots, &e.b.s.cwd));
+            // Filed under the repository the task belongs to, not its workspace.
+            let home = noon.as_ref().and_then(|(_, path)| path.clone()).unwrap_or_else(|| e.b.s.cwd.clone());
+            let mut session = e.b.snapshot(live, project_for(&roots, &home));
+            session.ext.noon = noon.map(|(n, _)| n);
             let summary = SessionSummary::of(&session);
             view().write().unwrap().insert(e.id.clone(), View { version: e.version, session: Arc::new(session), summary });
             changed = true;
@@ -766,6 +781,17 @@ pub fn get(id: &str) -> Option<AgentSession> {
     }
     refresh();
     snapshot(id).map(|(_, s)| s)
+}
+
+/// Working folders of the sessions shown, so a Noon task with a transcript
+/// is not listed twice.
+pub fn cwds() -> HashSet<String> {
+    view().read().unwrap().values().map(|v| v.session.cwd.clone()).collect()
+}
+
+/// The DevDeck project a folder belongs to.
+pub fn project_of(path: &str) -> String {
+    project_for(&roots().read().unwrap().1, path)
 }
 
 pub fn summaries() -> Vec<SessionSummary> {

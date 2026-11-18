@@ -297,6 +297,49 @@ pub struct RunExt {
     /// Models, advisor and subagents the run was launched with (Claude).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_setup: Option<super::setup::AgentSetup>,
+    /// The Noon task this session is, when Noon launched it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noon: Option<NoonRef>,
+}
+
+/// What Noon says about a task it launched. DevDeck shows it and never acts
+/// on the task.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoonRef {
+    pub session: String,
+    /// The agent's name in Noon ("Agent 2"), when it has one.
+    pub name: Option<String>,
+    pub title: String,
+    /// `working`, `waiting for input`, `in review` or `ended`.
+    pub state: String,
+    /// `approval`, `input` or `reply`: what a live task waits on you for.
+    pub needs: Option<String>,
+    pub branch: String,
+    pub live: bool,
+    /// Files changed against the task's base, when Noon has counted them.
+    pub files_changed: Option<usize>,
+}
+
+impl NoonRef {
+    /// Blocked until the person acts: a permission prompt or a question.
+    pub fn blocked(&self) -> bool {
+        self.live && matches!(self.needs.as_deref(), Some("approval" | "input"))
+    }
+
+    /// The state as a row shows it.
+    pub fn state_label(&self) -> &'static str {
+        if !self.live {
+            return "ended";
+        }
+        match self.needs.as_deref() {
+            Some("approval") => "needs approval",
+            Some("input") => "asked a question",
+            Some("reply") => "waiting for you",
+            _ if self.state == "in review" => "in review",
+            _ => "working",
+        }
+    }
 }
 
 /// A DevDeck-owned linked worktree. Written next to the worktree as JSON and
@@ -343,6 +386,8 @@ pub struct SessionSummary {
     pub error: Option<String>,
     /// "sonnet · advisor opus · 3 subagents" for runs launched with a setup.
     pub setup: Option<String>,
+    /// Set for a task Noon launched.
+    pub noon: Option<NoonRef>,
 }
 
 impl SessionSummary {
@@ -368,6 +413,7 @@ impl SessionSummary {
             resumable: s.provider_session_id.is_some(),
             error: s.error.as_ref().map(|e| crate::util::truncate(e, 300)),
             setup: s.ext.agent_setup.as_ref().map(|x| x.summary()),
+            noon: s.ext.noon.clone(),
         }
     }
 }

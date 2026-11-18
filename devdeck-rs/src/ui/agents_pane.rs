@@ -595,13 +595,29 @@ fn session_row(ui: &mut egui::Ui, s: &SessionSummary, selected: bool, show_proje
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.0;
             ui.add_space(indent + 16.0);
-            ui.label(RichText::new(status_label(s.status, s.source)).size(11.0).color(color));
+            match &s.noon {
+                Some(n) => {
+                    let c = if n.blocked() { VIOLET } else if n.live && n.needs.is_some() { BLUE } else { color };
+                    ui.label(RichText::new(n.state_label()).size(11.0).color(c));
+                }
+                None => {
+                    ui.label(RichText::new(status_label(s.status, s.source)).size(11.0).color(color));
+                }
+            }
             let mut meta = Vec::new();
             if show_project {
                 meta.push(s.project.clone());
             }
             meta.push(s.provider.short().to_string());
-            if s.source == Source::Terminal {
+            if let Some(n) = &s.noon {
+                meta.push(match &n.name {
+                    Some(name) => format!("Noon · {name}"),
+                    None => "Noon".into(),
+                });
+                if let Some(k) = n.files_changed.filter(|k| *k > 0) {
+                    meta.push(format!("{k} file{} changed", if k == 1 { "" } else { "s" }));
+                }
+            } else if s.source == Source::Terminal {
                 meta.push("terminal".into());
             }
             if s.worktree_branch.is_some() {
@@ -657,7 +673,15 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
             dot(ui, color, s.status.live());
             ui.label(RichText::new(status_label(s.status, s.source)).color(color).strong());
             badge(ui, s.provider.label(), VIOLET);
-            if terminal {
+            if let Some(n) = &s.ext.noon {
+                let label = match &n.name {
+                    Some(name) => format!("Noon · {name}"),
+                    None => "Noon task".into(),
+                };
+                badge(ui, &label, VIOLET).on_hover_text(format!("Launched by Noon on {}. Noon owns this task: answer, review and merge it there.", n.branch));
+                let c = if n.blocked() { VIOLET } else { MUTED };
+                badge(ui, n.state_label(), c);
+            } else if terminal {
                 badge(ui, "terminal session", BLUE).on_hover_text("Read from Claude Code's own transcript. DevDeck did not launch this session, so it cannot cancel or steer it.");
             } else {
                 let mb = badge(ui, s.mode_label(), if s.mode == Some(Mode::Full) { RED } else { MUTED });
@@ -676,6 +700,14 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if s.ext.noon.is_some() {
+                    if small_button(ui, "Open Noon").on_hover_text("Brings Noon to the front. It cannot be opened on one task from here.").clicked() {
+                        if let Err(e) = crate::agents::noon::open_app() {
+                            sig.error(e);
+                        }
+                    }
+                    return;
+                }
                 if terminal {
                     if let Some(sid) = &s.provider_session_id {
                         if small_button(ui, "Copy resume command").on_hover_text("Paste into a terminal to continue this session").clicked() {
@@ -969,7 +1001,13 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
             egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 6)).show(ui, |ui| {
                 ui.set_max_width(ui.available_width());
                 if blocks.is_empty() {
-                    ui.label(faint(if s.status.live() { "Waiting for the first event…" } else { "No events recorded." }));
+                    ui.label(faint(if s.ext.noon.is_some() {
+                        "Noon reports this task's state, not its conversation. Open Noon to read it."
+                    } else if s.status.live() {
+                        "Waiting for the first event…"
+                    } else {
+                        "No events recorded."
+                    }));
                 }
                 for (i, block) in blocks.iter().enumerate() {
                     match block {
@@ -1212,6 +1250,8 @@ impl RunsState {
 }
 
 enum CardAction {
+    /// Bring Noon to the front: its tasks are answered there.
+    OpenNoon,
     Open(String),
     Continue(String, &'static str, Mode),
 }
@@ -1231,6 +1271,7 @@ fn need_card(ui: &mut egui::Ui, n: &inbox::Need, act: &mut Option<CardAction>) {
         inbox::NeedKind::PlanReady => VIOLET,
         inbox::NeedKind::Interrupted => BLUE,
         inbox::NeedKind::BudgetReached => RED,
+        inbox::NeedKind::NoonApproval | inbox::NeedKind::NoonQuestion => VIOLET,
     };
     egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0_f32, tint(color, 0.45))).corner_radius(10).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
         ui.set_width(300.0);
@@ -1256,6 +1297,8 @@ fn need_card_body(ui: &mut egui::Ui, n: &inbox::Need, color: egui::Color32, act:
                 n.run.cost_usd.unwrap_or(0.0),
                 n.run.budget_usd.unwrap_or(0.0)
             ),
+            inbox::NeedKind::NoonApproval => "This Noon task is stopped at a permission prompt. Only Noon can answer it.".to_string(),
+            inbox::NeedKind::NoonQuestion => "This Noon task asked a question and is waiting. Only Noon can answer it.".to_string(),
         };
         ui.label(muted(detail).size(12.0));
         ui.horizontal(|ui| {
@@ -1274,6 +1317,11 @@ fn need_card_body(ui: &mut egui::Ui, n: &inbox::Need, color: egui::Color32, act:
                     let label = format!("Continue with a new ${:.2}", n.run.budget_usd.unwrap_or(0.0));
                     if button(ui, &label, Variant::Default, n.run.resumable).on_hover_text("A follow-up run with the same budget again").clicked() {
                         *act = Some(CardAction::Continue(n.run.id.clone(), BUDGET_PROMPT, n.run.mode.unwrap_or(Mode::Edit)));
+                    }
+                }
+                inbox::NeedKind::NoonApproval | inbox::NeedKind::NoonQuestion => {
+                    if button(ui, "Open Noon", Variant::Primary, true).clicked() {
+                        *act = Some(CardAction::OpenNoon);
                     }
                 }
             }
@@ -1330,7 +1378,7 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
         .show_inside(ui, |ui| {
             text_input(ui, &mut rs.filter, "Filter by prompt, project or branch", ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                for (label, key) in [("All", None), ("Live", Some("live")), ("Needs you", Some("needs")), ("Failed", Some("failed")), ("Terminal", Some("terminal"))] {
+                for (label, key) in [("All", None), ("Live", Some("live")), ("Needs you", Some("needs")), ("Failed", Some("failed")), ("Terminal", Some("terminal")), ("Noon", Some("noon"))] {
                     if chip(ui, label, rs.status == key, ACCENT, true).clicked() {
                         rs.status = key;
                     }
@@ -1355,7 +1403,8 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
                             Some("live") => s.status.live(),
                             Some("needs") => needs_ids.contains(&s.id),
                             Some("failed") => s.status == AgentStatus::Failed,
-                            Some("terminal") => s.source == Source::Terminal,
+                            Some("terminal") => s.source == Source::Terminal && s.noon.is_none(),
+                            Some("noon") => s.noon.is_some(),
                             _ => true,
                         }
                         && match rs.place {
@@ -1370,7 +1419,13 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
                     }
                 }
                 if shown == 0 {
-                    ui.label(faint("No runs match."));
+                    // Say why Noon's tasks are missing when that is fixable.
+                    match crate::agents::noon::error().filter(|_| rs.status == Some("noon")) {
+                        Some(e) => warn_note(ui, &e),
+                        None => {
+                            ui.label(faint("No runs match."));
+                        }
+                    }
                 }
             });
         });
@@ -1392,6 +1447,11 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
 
     match act {
         Some(CardAction::Open(id)) => rs.panel.open(&id),
+        Some(CardAction::OpenNoon) => {
+            if let Err(e) = crate::agents::noon::open_app() {
+                sig.error(e);
+            }
+        }
         Some(CardAction::Continue(id, prompt, mode)) => match agents().load(&id) {
             Some(s) => match continue_run(&s, prompt.to_string(), mode, None) {
                 Ok(new_id) => {
@@ -1805,6 +1865,29 @@ mod tests {
         assert!(summary.x - name.x < 120.0, "summary should follow the tool name: {name:?} {summary:?}");
         assert!(took.x > 1300.0 && took.x < 1400.0, "duration should sit at the right edge: {took:?}");
         assert!((name.y - took.y).abs() < 6.0 && (name.y - summary.y).abs() < 6.0, "one line: {name:?} {summary:?} {took:?}");
+    }
+
+    #[test]
+    fn a_noon_task_is_shown_as_noons_to_answer() {
+        let mut s = session(Source::Terminal);
+        s.ext.noon = Some(NoonRef {
+            session: "n1".into(),
+            name: Some("Agent 2".into()),
+            title: "fix the scanner".into(),
+            state: "waiting for input".into(),
+            needs: Some("approval".into()),
+            branch: "atlas/n1".into(),
+            live: true,
+            files_changed: Some(3),
+        });
+        let t = render(s);
+        for present in ["Noon · Agent 2", "needs approval", "Open Noon"] {
+            assert!(t.contains(present), "missing {present:?}:\n{t}");
+        }
+        // Noon owns the conversation: nothing here may continue or fork it.
+        for absent in ["Copy resume command", "Follow up on this run", "Continue", "Cancel", "terminal session"] {
+            assert!(!t.contains(absent), "Noon task shows {absent:?}:\n{t}");
+        }
     }
 
     #[test]

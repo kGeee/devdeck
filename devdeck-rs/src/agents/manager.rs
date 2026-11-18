@@ -17,10 +17,16 @@ use std::time::Duration;
 
 use super::adapters::{self, Adapter, Sink};
 use super::providers::{build_spawn, SpawnExtras};
+use super::noon;
 use super::transcripts;
 use super::types::*;
 use crate::bg;
 use crate::util::{now_ms, truncate};
+
+/// Noon tasks that no transcript already shows, as sessions.
+fn noon_sessions() -> Vec<AgentSession> {
+    noon::sessions(&transcripts::cwds(), &|path| transcripts::project_of(path))
+}
 
 const MAX_RAW: usize = 1500;
 /// Finished runs held in memory. Older ones stay on disk.
@@ -215,6 +221,7 @@ impl AgentManager {
                 step_id: o.step_id.clone(),
                 worktree: o.worktree.clone(),
                 agent_setup: setup.clone(),
+                noon: None,
             },
         };
         let mut adapter = adapters::create(o.provider);
@@ -416,6 +423,9 @@ impl AgentManager {
         if transcripts::is_terminal(id) {
             return transcripts::snapshot(id);
         }
+        if noon::is_noon(id) {
+            return noon_sessions().into_iter().find(|s| s.id == id).map(|s| (noon::version(), s));
+        }
         let e = self.entry(id)?;
         let l = e.lock().unwrap();
         Some((l.version, l.session.clone()))
@@ -424,6 +434,9 @@ impl AgentManager {
     pub fn version(&self, id: &str) -> Option<u64> {
         if transcripts::is_terminal(id) {
             return transcripts::version(id);
+        }
+        if noon::is_noon(id) {
+            return Some(noon::version());
         }
         self.entry(id).map(|e| e.lock().unwrap().version)
     }
@@ -452,6 +465,9 @@ impl AgentManager {
     pub fn load(&self, id: &str) -> Option<AgentSession> {
         if transcripts::is_terminal(id) {
             return transcripts::get(id);
+        }
+        if noon::is_noon(id) {
+            return noon_sessions().into_iter().find(|s| s.id == id);
         }
         if let Some((_, s)) = self.snapshot(id) {
             return Some(s);
@@ -539,6 +555,7 @@ impl AgentManager {
             }
         }
         live.extend(transcripts::summaries().into_iter().filter(|s| project.map(|p| s.project == p).unwrap_or(true)));
+        live.extend(noon_sessions().iter().map(SessionSummary::of).filter(|s| project.map(|p| s.project == p).unwrap_or(true)));
         live.sort_by(|a, b| b.started_at.cmp(&a.started_at));
         live
     }
@@ -555,6 +572,7 @@ impl AgentManager {
             }
         }
         out.extend(transcripts::recent(MAX_SESSIONS));
+        out.extend(noon_sessions());
         out
     }
 

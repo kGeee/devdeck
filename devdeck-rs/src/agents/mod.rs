@@ -5,6 +5,7 @@ pub mod adapters;
 pub mod graph;
 pub mod inbox;
 pub mod manager;
+pub mod noon;
 pub mod providers;
 pub mod setup;
 pub mod tools;

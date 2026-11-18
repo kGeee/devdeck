@@ -16,6 +16,10 @@ pub enum NeedKind {
     Interrupted,
     /// The run stopped at its spending cap.
     BudgetReached,
+    /// A Noon task is stopped at a permission prompt.
+    NoonApproval,
+    /// A Noon task asked a question.
+    NoonQuestion,
 }
 
 impl NeedKind {
@@ -24,6 +28,8 @@ impl NeedKind {
             Self::PlanReady => "plan ready",
             Self::Interrupted => "interrupted",
             Self::BudgetReached => "budget reached",
+            Self::NoonApproval => "needs approval",
+            Self::NoonQuestion => "asked a question",
         }
     }
 }
@@ -65,6 +71,13 @@ pub fn needs_you(runs: &[SessionSummary], now: i64) -> Vec<Need> {
             Some(Need { kind, run: s.clone() })
         })
         .collect();
+    // Noon tasks blocked on the person. These are live, and only Noon can
+    // answer them, so they are listed however old the task is.
+    out.extend(runs.iter().filter_map(|s| {
+        let n = s.noon.as_ref().filter(|n| n.blocked())?;
+        let kind = if n.needs.as_deref() == Some("approval") { NeedKind::NoonApproval } else { NeedKind::NoonQuestion };
+        Some(Need { kind, run: s.clone() })
+    }));
     out.sort_by(|a, b| b.run.started_at.cmp(&a.run.started_at));
     out
 }
@@ -125,7 +138,40 @@ mod tests {
             resumable: true,
             error: None,
             setup: None,
+            noon: None,
         }
+    }
+
+    #[test]
+    fn a_blocked_noon_task_waits_on_you() {
+        let noon = |id: &str, needs: Option<&str>, live: bool| {
+            let mut s = run(id, if live { AgentStatus::Running } else { AgentStatus::Succeeded }, None);
+            s.source = Source::Terminal;
+            s.noon = Some(NoonRef {
+                session: id.into(),
+                name: None,
+                title: id.into(),
+                state: "waiting for input".into(),
+                needs: needs.map(Into::into),
+                branch: "b".into(),
+                live,
+                files_changed: None,
+            });
+            s
+        };
+        let all = vec![
+            noon("approve", Some("approval"), true),
+            noon("ask", Some("input"), true),
+            // Its turn is over: waiting, but not blocked.
+            noon("idle", Some("reply"), true),
+            noon("busy", None, true),
+            // An ended task needs nothing, whatever it last asked.
+            noon("gone", Some("approval"), false),
+        ];
+        let n = needs_you(&all, 10_000);
+        let kinds: Vec<(&str, NeedKind)> = n.iter().map(|x| (x.run.id.as_str(), x.kind)).collect();
+        assert_eq!(kinds.len(), 2, "{kinds:?}");
+        assert!(kinds.contains(&("approve", NeedKind::NoonApproval)) && kinds.contains(&("ask", NeedKind::NoonQuestion)), "{kinds:?}");
     }
 
     #[test]
