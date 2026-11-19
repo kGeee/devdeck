@@ -9,6 +9,7 @@ mod design_pane;
 mod forcegraph;
 mod git_panes;
 mod logview;
+mod markdown;
 mod memory;
 mod overview;
 mod scripts;
@@ -430,7 +431,13 @@ impl App {
         if let Some(name) = wanted.filter(|n| self.selected.as_deref() != Some(n.as_str())) {
             self.select(&name);
         }
-        let newest = |project: Option<&str>| crate::agents::agents().history(project).first().map(|s| s.id.clone());
+        // DEVDECK_SHOT_RUN picks the run to open by a piece of its prompt.
+        let pick = std::env::var("DEVDECK_SHOT_RUN").ok().map(|p| p.to_lowercase());
+        let newest = |project: Option<&str>| {
+            let runs = crate::agents::agents().history(project);
+            let chosen = pick.as_ref().and_then(|p| runs.iter().find(|s| s.prompt.to_lowercase().contains(p)));
+            chosen.or(runs.first()).map(|s| s.id.clone())
+        };
         match screen {
             Screen::Tab(t) => {
                 self.view = HubView::Workspace;

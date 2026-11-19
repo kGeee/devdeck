@@ -39,6 +39,8 @@ pub struct SessionPanel {
     show_thinking: bool,
     node_filter: Option<String>,
     error: Option<String>,
+    /// The whole prompt is shown, not its first lines.
+    prompt_open: bool,
     /// Tool calls whose detail is open in the feed.
     open_tools: HashSet<String>,
     /// Tool groups switched away from their default (long finished groups
@@ -51,6 +53,10 @@ Check the current state of the files, then continue the task from where you left
 const APPROVE_PROMPT: &str = "Your plan is approved. Carry it out now: make the changes, then summarise what you changed.";
 
 impl SessionPanel {
+    fn close(&mut self) {
+        *self = SessionPanel { show_thinking: self.show_thinking, ..Default::default() };
+    }
+
     fn open(&mut self, id: &str) {
         if self.id.as_deref() != Some(id) {
             *self = SessionPanel { show_thinking: self.show_thinking, ..Default::default() };
@@ -744,7 +750,18 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
                 }
             });
         });
-        ui.add(egui::Label::new(RichText::new(&s.prompt).size(13.0)).wrap());
+        // A long prompt is a paragraph or more; the header shows its start
+        // and the rest on request, so the feed keeps the room.
+        const PROMPT_CHARS: usize = 220;
+        let long = s.prompt.chars().count() > PROMPT_CHARS;
+        ui.scope(|ui| {
+            ui.set_max_width(ui.available_width().min(super::markdown::MEASURE + 140.0));
+            let shown = if long && !panel.prompt_open { truncate(&s.prompt, PROMPT_CHARS) } else { s.prompt.clone() };
+            ui.add(egui::Label::new(RichText::new(shown).size(13.5).color(FG)).wrap().selectable(true));
+            if long && ui.add(egui::Button::new(RichText::new(if panel.prompt_open { "Show less" } else { "Show all" }).size(11.0).color(BLUE)).frame(false)).clicked() {
+                panel.prompt_open = !panel.prompt_open;
+            }
+        });
         if s.model.is_some() || s.ext.agent_setup.is_some() {
             ui.horizontal_wrapped(|ui| {
             if let Some(m) = &s.model {
@@ -792,11 +809,11 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
         if let Some(e) = &s.error {
             ui.add_space(4.0);
             error_note(ui, e);
-        } else if let Some(r) = s.result.as_ref().filter(|_| !s.status.live()) {
+        } else if let Some(r) = s.result.as_ref().filter(|r| !s.status.live() && !s.messages.iter().any(|m| m.text.trim() == r.trim())) {
             ui.add_space(4.0);
             egui::CollapsingHeader::new(RichText::new("Result").size(12.0).color(ACCENT)).default_open(true).show(ui, |ui| {
                 egui::ScrollArea::vertical().id_salt("result").max_height(160.0).show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(r).size(12.5)).wrap().selectable(true));
+                    super::markdown::show(ui, r, 12.5, FG);
                 });
             });
         }
@@ -899,7 +916,7 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
     // Agent tree
     egui::SidePanel::left(egui::Id::new(("tree", &s.id)))
         .resizable(true)
-        .default_width(260.0)
+        .default_width(210.0)
         .frame(egui::Frame::new().fill(SURFACE).inner_margin(egui::Margin::same(10)))
         .show_inside(ui, |ui| {
             section_label(ui, "Agent tree");
@@ -1040,7 +1057,14 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
                                     } else if m.node_id != "root" {
                                         ui.label(RichText::new(format!("from {}", node_name(&m.node_id))).size(10.5).color(BLUE));
                                     }
-                                    ui.add(egui::Label::new(RichText::new(&m.text).size(12.5).color(if thinking { MUTED } else { FG }).italics_if(thinking)).wrap().selectable(true));
+                                    if thinking {
+                                        ui.scope(|ui| {
+                                            ui.set_max_width(ui.available_width().min(super::markdown::MEASURE));
+                                            ui.add(egui::Label::new(RichText::new(&m.text).size(12.5).color(MUTED).italics_if(true)).wrap().selectable(true));
+                                        });
+                                    } else {
+                                        super::markdown::show(ui, &m.text, 13.0, FG);
+                                    }
                                 });
                             ui.add_space(4.0);
                         }
@@ -1356,7 +1380,33 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
     let needs_ids: HashSet<String> = needs.iter().map(|n| n.run.id.clone()).collect();
     let mut act: Option<CardAction> = None;
 
-    egui::TopBottomPanel::top("runs-hub-head").frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::symmetric(18, 14))).show_inside(ui, |ui| {
+    // Reading a run: the hub's numbers shrink to one line so the run has the page.
+    let reading = rs.panel.id.is_some();
+    if reading {
+        egui::TopBottomPanel::top("runs-hub-bar").frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::symmetric(18, 8))).show_inside(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                ui.label(RichText::new("Runs").size(15.0).strong());
+                let stat = |ui: &mut egui::Ui, n: String, color: egui::Color32, what: &str| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new(n).monospace().size(12.0).color(color));
+                        ui.label(faint(what));
+                    });
+                };
+                stat(ui, stats.live.to_string(), if stats.live > 0 { AMBER } else { MUTED }, "live");
+                stat(ui, stats.needs_you.to_string(), if stats.needs_you > 0 { VIOLET } else { MUTED }, "waiting on you");
+                stat(ui, format!("${:.2}", stats.spent_today.max(0.0)), FG, "today");
+                stat(ui, stats.runs_week.to_string(), FG, "this week");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if small_button(ui, "Close run").on_hover_text("Back to the overview and what needs you").clicked() {
+                        rs.panel.close();
+                    }
+                });
+            });
+        });
+    }
+    egui::TopBottomPanel::top("runs-hub-head").frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::symmetric(18, 14))).show_animated_inside(ui, !reading, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label(RichText::new("Runs").size(20.0).strong());
