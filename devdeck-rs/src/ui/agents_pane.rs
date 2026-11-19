@@ -429,7 +429,8 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
 }
 
 fn composer(ui: &mut egui::Ui, p: &ProjectInfo, a: &mut AgentsState, provs: &[ProviderInfo], sig: &mut Signals) {
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
         if provs.is_empty() {
             spinner_label(ui, "Checking CLIs…");
         }
@@ -441,13 +442,21 @@ fn composer(ui: &mut egui::Ui, p: &ProjectInfo, a: &mut AgentsState, provs: &[Pr
                 a.provider = pi.id;
             }
         }
-        ui.separator();
-        for m in [Mode::Plan, Mode::Edit, Mode::Full] {
-            let color = if m == Mode::Full { RED } else { ACCENT };
-            if chip(ui, m.label(), a.mode == m, color, true).on_hover_text(m.hint()).clicked() {
-                a.mode = m;
+        // Access sits at the right edge, so the two choices read as two
+        // controls and never wrap into each other.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            for m in [Mode::Full, Mode::Edit, Mode::Plan] {
+                let color = if m == Mode::Full { RED } else { ACCENT };
+                let short = match m {
+                    Mode::Plan => "Plan",
+                    Mode::Edit => "Edit",
+                    Mode::Full => "Full",
+                };
+                if chip(ui, short, a.mode == m, color, true).on_hover_text(format!("{}. {}", m.label(), m.hint())).clicked() {
+                    a.mode = m;
+                }
             }
-        }
+        });
     });
     ui.add_space(4.0);
     let r = ui.add(
@@ -581,7 +590,12 @@ fn session_row(ui: &mut egui::Ui, s: &SessionSummary, selected: bool, show_proje
         ui.horizontal(|ui| {
             ui.add_space(indent);
             if follow_up {
-                ui.label(RichText::new("↳").size(11.0).color(MUTED_2));
+                // An elbow from the run above, drawn so it never depends on a glyph.
+                let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 10.0), egui::Sense::hover());
+                let s = egui::Stroke::new(1.0_f32, BORDER_STRONG);
+                let corner = egui::pos2(r.left() + 1.0, r.center().y + 1.0);
+                ui.painter().line_segment([egui::pos2(corner.x, r.top() - 4.0), corner], s);
+                ui.painter().line_segment([corner, egui::pos2(r.right(), corner.y)], s);
             }
             dot(ui, color, s.status.live());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1015,7 +1029,8 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
                             let thinking = m.kind == MessageKind::Thinking;
                             let user = m.kind == MessageKind::User;
                             egui::Frame::new()
-                                .fill(if user { tint(BLUE, 0.10) } else if thinking { SURFACE } else { SURFACE_2 })
+                                .fill(if user { tint(BLUE, 0.07) } else if thinking { SURFACE } else { SURFACE_2 })
+                                .stroke(egui::Stroke::new(1.0_f32, if user { tint(BLUE, 0.22) } else { egui::Color32::TRANSPARENT }))
                                 .corner_radius(6)
                                 .inner_margin(egui::Margin::symmetric(10, 6))
                                 .show(ui, |ui| {
@@ -1352,7 +1367,7 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
         ui.horizontal_wrapped(|ui| {
             kpi(ui, stats.live.to_string(), AMBER, &format!("live now · {} in worktrees", stats.live_in_worktrees));
             kpi(ui, stats.needs_you.to_string(), VIOLET, "waiting on you");
-            kpi(ui, format!("${:.2}", stats.spent_today), FG, "spent today");
+            kpi(ui, format!("${:.2}", stats.spent_today.max(0.0)), FG, "spent today");
             kpi(ui, stats.runs_week.to_string(), FG, &format!("runs this week · {} failed", stats.failed_week));
         });
         if !needs.is_empty() {

@@ -23,7 +23,24 @@ pub fn tint(c: Color32, alpha: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (alpha * 255.0) as u8)
 }
 
+/// Use the system's own typefaces where they exist (San Francisco on macOS),
+/// so the app reads as native and has the arrows and symbols the UI uses.
+/// egui's bundled fonts stay as the fallback for anything they lack, and as
+/// the only fonts on other systems.
+fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    let mut add = |name: &str, path: &str, family: FontFamily| {
+        let Ok(bytes) = std::fs::read(path) else { return };
+        fonts.font_data.insert(name.to_owned(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+        fonts.families.entry(family).or_default().insert(0, name.to_owned());
+    };
+    add("system-ui", "/System/Library/Fonts/SFNS.ttf", FontFamily::Proportional);
+    add("system-mono", "/System/Library/Fonts/SFNSMono.ttf", FontFamily::Monospace);
+    ctx.set_fonts(fonts);
+}
+
 pub fn install(ctx: &egui::Context) {
+    install_fonts(ctx);
     let mut style = (*ctx.style()).clone();
     style.text_styles = [
         (TextStyle::Heading, FontId::new(17.0, FontFamily::Proportional)),
@@ -36,7 +53,18 @@ pub fn install(ctx: &egui::Context) {
     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
     style.spacing.button_padding = egui::vec2(10.0, 4.0);
     style.spacing.interact_size.y = 24.0;
-    style.spacing.scroll.floating = true;
+    // Scroll bars stay out of the way: thin, floating over the content, and
+    // invisible until the pointer is over the area.
+    style.spacing.scroll = egui::style::ScrollStyle::thin();
+    style.spacing.scroll.bar_width = 6.0;
+    style.spacing.scroll.floating_allocated_width = 0.0;
+    style.spacing.scroll.dormant_handle_opacity = 0.0;
+    style.spacing.scroll.dormant_background_opacity = 0.0;
+    style.spacing.scroll.active_background_opacity = 0.0;
+    style.spacing.scroll.interact_background_opacity = 0.0;
+    style.spacing.scroll.active_handle_opacity = 0.35;
+    style.spacing.scroll.interact_handle_opacity = 0.6;
+    style.animation_time = 0.12;
 
     let v = &mut style.visuals;
     *v = egui::Visuals::dark();

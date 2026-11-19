@@ -57,8 +57,8 @@ pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
     egui::Frame::new()
         .fill(tint(color, 0.12))
         .stroke(Stroke::new(1.0_f32, tint(color, 0.3)))
-        .corner_radius(CornerRadius::same(4))
-        .inner_margin(Margin::symmetric(5, 0))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(6, 1))
         .show(ui, |ui| ui.label(RichText::new(text).monospace().size(10.5).color(color)))
         .response
 }
@@ -83,7 +83,9 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner_margin(Margin::same(14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            add(ui)
+            // Left-aligned whatever holds the card: inside `columns` the
+            // layout is justified, which stretches wrapped text word by word.
+            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), add).inner
         })
         .inner
 }
@@ -166,11 +168,14 @@ pub fn field(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
     ui.end_row();
 }
 
+/// A single-line field `width` wide on the outside. (TextEdit's own width is
+/// its text area; the margin is added to it, which is how a field asked to
+/// fill a panel used to push the panel wider.)
 pub fn text_input(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     ui.add(
         egui::TextEdit::singleline(value)
             .hint_text(RichText::new(hint).color(MUTED_2))
-            .desired_width(width)
+            .desired_width((width - 16.0).max(24.0))
             .margin(Margin::symmetric(8, 5)),
     )
 }
@@ -290,17 +295,17 @@ pub fn row<R>(ui: &mut Ui, selected: bool, add: impl FnOnce(&mut Ui) -> R) -> (R
     let bg = ui.painter().add(egui::Shape::Noop);
     let inner = egui::Frame::new().inner_margin(Margin::symmetric(8, 5)).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        // A row's lines belong together: closer to each other than to the
+        // next row, and no taller than their text.
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.spacing_mut().interact_size.y = 18.0;
         add(ui)
     });
     let rect = inner.response.rect;
     let resp = ui.interact(rect, inner.response.id.with("row"), Sense::click());
-    let fill = if selected {
-        SURFACE_3
-    } else if resp.hovered() {
-        tint(SURFACE_3, 0.6)
-    } else {
-        Color32::TRANSPARENT
-    };
+    // Hover fades in and out instead of snapping.
+    let hover = ui.ctx().animate_bool(resp.id.with("hover"), resp.hovered());
+    let fill = if selected { SURFACE_3 } else { tint(SURFACE_3, 0.6 * hover) };
     ui.painter().set(bg, egui::Shape::rect_filled(rect, CornerRadius::same(6), fill));
     if selected {
         let bar = egui::Rect::from_min_size(rect.min, egui::vec2(2.0, rect.height()));

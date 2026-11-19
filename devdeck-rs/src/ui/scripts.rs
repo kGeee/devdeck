@@ -76,6 +76,9 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
                     let is_dev = p.dev_script.as_ref() == Some(name);
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
+                            // Leave the button its place: a long command is
+                            // cut short instead of pushing it off the edge.
+                            ui.set_max_width((ui.available_width() - if is_dev { 170.0 } else { 72.0 }).max(120.0));
                             ui.horizontal(|ui| {
                                 ui.label(mono(name).strong());
                                 if is_dev {

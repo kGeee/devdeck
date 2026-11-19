@@ -12,6 +12,7 @@ mod logview;
 mod memory;
 mod overview;
 mod scripts;
+mod shots;
 mod theme;
 mod widgets;
 
@@ -198,6 +199,30 @@ pub struct App {
     live_by_project: HashMap<String, usize>,
     /// Rail numbers: runs waiting on you, today's spend, overlaps.
     hub: Loader<HubStats>,
+    /// The screenshot walk, when DEVDECK_SHOTS asks for one.
+    shots: Option<shots::Shots>,
+    /// The ⌘K switcher, while it is open.
+    palette: Option<Palette>,
+}
+
+/// Jump anywhere by typing: a project, a hub view, a tab of this project.
+#[derive(Default)]
+struct Palette {
+    query: String,
+    at: usize,
+}
+
+#[derive(Clone)]
+enum Jump {
+    Project(String),
+    View(HubView),
+    Tab(Tab),
+}
+
+/// Whether every character of `needle` appears in `hay`, in order.
+fn fuzzy(hay: &str, needle: &str) -> bool {
+    let mut chars = hay.chars().flat_map(char::to_lowercase);
+    needle.chars().flat_map(char::to_lowercase).filter(|c| !c.is_whitespace()).all(|n| chars.any(|h| h == n))
 }
 
 #[derive(Clone, Default)]
@@ -249,6 +274,8 @@ impl App {
             memory: Default::default(),
             live_by_project: HashMap::new(),
             hub: Loader::new(),
+            shots: shots::Shots::from_env(),
+            palette: None,
         };
         if let Some(m) = migrated {
             app.toasts.push(Toast { text: m, error: false, at: Instant::now() });
@@ -282,6 +309,151 @@ impl App {
     fn project(&self) -> Option<ProjectInfo> {
         let name = self.selected.as_ref()?;
         self.projects.with(|ps| ps.and_then(|ps| ps.iter().find(|p| &p.name == name).cloned()))
+    }
+
+    /// ⌘K opens the switcher; ⌘1–7 pick a tab of the open project.
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        use egui::{Key, KeyboardShortcut, Modifiers};
+        if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::K))) {
+            self.palette = if self.palette.is_some() { None } else { Some(Palette::default()) };
+        }
+        const DIGITS: [Key; 7] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7];
+        for (key, (tab, _)) in DIGITS.iter().zip(TABS) {
+            if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, *key))) && self.selected.is_some() {
+                self.view = HubView::Workspace;
+                self.tab = tab;
+            }
+        }
+        self.show_palette(ctx);
+    }
+
+    fn show_palette(&mut self, ctx: &egui::Context) {
+        let Some(pal) = self.palette.as_mut() else { return };
+        // Everything reachable, most specific first: this project's tabs,
+        // then the hub views, then every project.
+        let mut items: Vec<(String, &'static str, Jump)> = Vec::new();
+        if self.selected.is_some() {
+            for (i, (t, label)) in TABS.iter().enumerate() {
+                items.push((label.to_string(), ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7"][i], Jump::Tab(*t)));
+            }
+        }
+        for (v, label) in [(HubView::Runs, "Runs"), (HubView::Graph, "Graph"), (HubView::Memory, "Memory")] {
+            items.push((label.to_string(), "view", Jump::View(v)));
+        }
+        for p in self.projects.get().unwrap_or_default() {
+            items.push((p.name.clone(), "project", Jump::Project(p.name)));
+        }
+        let q = pal.query.trim().to_string();
+        // With something typed, projects come first: that is what is usually meant.
+        let mut shown: Vec<&(String, &'static str, Jump)> = items.iter().filter(|(label, _, _)| q.is_empty() || fuzzy(label, &q)).collect();
+        if !q.is_empty() {
+            shown.sort_by_key(|(label, kind, _)| (!label.to_lowercase().starts_with(&q.to_lowercase()), *kind != "project"));
+        }
+        pal.at = pal.at.min(shown.len().saturating_sub(1));
+        let (up, down, enter) = ctx.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+            )
+        });
+        if down && pal.at + 1 < shown.len() {
+            pal.at += 1;
+        }
+        if up {
+            pal.at = pal.at.saturating_sub(1);
+        }
+        let mut chosen: Option<Jump> = enter.then(|| shown.get(pal.at).map(|x| x.2.clone())).flatten();
+        let at = pal.at;
+        let modal = egui::Modal::new(egui::Id::new("palette")).show(ctx, |ui| {
+            ui.set_width(460.0);
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut pal.query)
+                    .hint_text(RichText::new("Go to a project, view or tab…").color(MUTED_2))
+                    .desired_width(f32::INFINITY)
+                    .margin(Margin::symmetric(10, 8))
+                    .frame(false),
+            );
+            r.request_focus();
+            if r.changed() {
+                pal.at = 0;
+            }
+            horizontal_rule(ui);
+            egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
+                if shown.is_empty() {
+                    ui.label(faint("Nothing matches."));
+                }
+                for (i, (label, kind, jump)) in shown.iter().enumerate() {
+                    let (resp, _) = row(ui, i == at, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(label).color(FG));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(faint(*kind));
+                            });
+                        });
+                    });
+                    if i == at && (up || down) {
+                        resp.scroll_to_me(None);
+                    }
+                    if resp.clicked() {
+                        chosen = Some(jump.clone());
+                    }
+                }
+            });
+        });
+        if let Some(j) = chosen {
+            self.palette = None;
+            match j {
+                Jump::Project(name) => self.select(&name),
+                Jump::View(v) => self.view = v,
+                Jump::Tab(t) => {
+                    self.view = HubView::Workspace;
+                    self.tab = t;
+                }
+            }
+        } else if modal.should_close() {
+            self.palette = None;
+        }
+    }
+
+    /// Step the screenshot walk: show its next screen, and let it capture.
+    fn drive_shots(&mut self, ctx: &egui::Context) {
+        use shots::Screen;
+        let Some(sh) = self.shots.as_mut() else { return };
+        if !self.projects.has() {
+            return;
+        }
+        let wanted = sh.project.clone();
+        let screen = sh.enter();
+        sh.drive(ctx);
+        let Some(screen) = screen else { return };
+        if let Some(name) = wanted.filter(|n| self.selected.as_deref() != Some(n.as_str())) {
+            self.select(&name);
+        }
+        let newest = |project: Option<&str>| crate::agents::agents().history(project).first().map(|s| s.id.clone());
+        match screen {
+            Screen::Tab(t) => {
+                self.view = HubView::Workspace;
+                self.tab = t;
+            }
+            Screen::AgentsRun => {
+                self.view = HubView::Workspace;
+                self.tab = Tab::Agents;
+                let id = newest(self.selected.as_deref());
+                if let (Some(st), Some(id)) = (self.state.as_mut(), id) {
+                    st.agents.open(&id);
+                }
+            }
+            Screen::Runs => self.view = HubView::Runs,
+            Screen::RunsRun => {
+                self.view = HubView::Runs;
+                if let Some(id) = newest(None) {
+                    self.runs.open(&id);
+                }
+            }
+            Screen::Graph => self.view = HubView::Graph,
+            Screen::Memory => self.view = HubView::Memory,
+        }
     }
 
     fn select(&mut self, name: &str) {
@@ -446,15 +618,17 @@ impl App {
                     let (resp, _) = row(ui, sel, |ui| {
                         ui.horizontal(|ui| {
                             dot(ui, proc_color(st.status), st.status == ProcStatus::Starting);
-                            ui.label(RichText::new(&p.name).color(if p.runnable || sel { FG } else { MUTED }));
                             let agents_here = self.live_by_project.get(&p.name).copied().unwrap_or(0);
+                            // One line: the name, then what is going on in it
+                            // at the right edge, the branch quietest of all.
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
                                 if agents_here > 0 {
                                     ui.label(RichText::new(format!("{agents_here} agent{}", if agents_here == 1 { "" } else { "s" })).size(10.5).color(AMBER));
                                 }
                                 if let Some(s) = sum {
                                     if s.dirty > 0 {
-                                        ui.label(RichText::new(s.dirty.to_string()).monospace().size(10.5).color(AMBER));
+                                        ui.label(RichText::new(s.dirty.to_string()).monospace().size(10.5).color(AMBER)).on_hover_text("Uncommitted changes");
                                     }
                                     if let Some(a) = s.ahead.filter(|a| *a > 0) {
                                         ui.label(RichText::new(format!("↑{a}")).monospace().size(10.5).color(BLUE));
@@ -462,16 +636,19 @@ impl App {
                                     if let Some(b) = s.behind.filter(|b| *b > 0) {
                                         ui.label(RichText::new(format!("↓{b}")).monospace().size(10.5).color(VIOLET));
                                     }
+                                    if s.is_repo {
+                                        let b = if s.detached { "detached".to_string() } else { s.branch.clone().unwrap_or_default() };
+                                        // The default branch is the unremarkable case; say only what differs.
+                                        if !matches!(b.as_str(), "main" | "master" | "") {
+                                            ui.label(RichText::new(crate::util::truncate(&b, 16)).monospace().size(10.5).color(MUTED_2)).on_hover_text(b);
+                                        }
+                                    }
                                 }
+                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                    ui.add(egui::Label::new(RichText::new(&p.name).color(if p.runnable || sel { FG } else { MUTED })).truncate());
+                                });
                             });
                         });
-                        if let Some(s) = sum.filter(|s| s.is_repo) {
-                            let b = if s.detached { "detached".to_string() } else { s.branch.clone().unwrap_or_default() };
-                            ui.horizontal(|ui| {
-                                ui.add_space(16.0);
-                                ui.add(egui::Label::new(RichText::new(b).monospace().size(10.5).color(MUTED_2)).truncate());
-                            });
-                        }
                     });
                     if resp.clicked() {
                         clicked = Some(p.name.clone());
@@ -680,8 +857,8 @@ impl App {
                 );
                 let r = resp.rect;
                 if count > 0 {
-                    let color = if t == Tab::Agents { AMBER } else if t == Tab::Changes { AMBER } else { BLUE };
-                    badge(ui, &count.to_string(), color);
+                    let color = if t == Tab::Prs { BLUE } else { AMBER };
+                    ui.label(RichText::new(count.to_string()).monospace().size(10.5).color(color));
                 }
                 if active {
                     ui.painter().hline(r.x_range().shrink(4.0), r.bottom(), Stroke::new(1.5_f32, ACCENT));
@@ -833,6 +1010,9 @@ impl eframe::App for App {
         }
         self.alert.ensure(Duration::from_secs(20), agentlog::pipeline_alert);
         ctx.request_repaint_after(self.project_poll.period());
+
+        self.drive_shots(ctx);
+        self.shortcuts(ctx);
 
         if self.selected.is_none() {
             if let Some(first) = self.projects.with(|p| p.and_then(|p| p.first().map(|x| x.name.clone()))) {

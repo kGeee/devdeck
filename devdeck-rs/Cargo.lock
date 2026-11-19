@@ -836,6 +836,7 @@ dependencies = [
  "dirs",
  "eframe",
  "egui_extras",
+ "image",
  "libc",
  "native-tls",
  "postgres",
