@@ -23,6 +23,7 @@ postgres-native-tls = "0.5"
 native-tls = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 wait-timeout = "0.2"
+egui-phosphor = "0.9"
 
 [profile.release]
 opt-level = 3

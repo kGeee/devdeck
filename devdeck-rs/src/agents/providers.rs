@@ -26,6 +26,10 @@ pub struct SpawnExtras {
     pub agents_json: Option<String>,
     /// Claude only: rules for `--disallowedTools`.
     pub disallowed: Vec<String>,
+    /// Claude only: rules for `--allowedTools` (tools that need no approval).
+    pub allowed: Vec<String>,
+    /// Claude only: `--mcp-config` JSON, for the DevDeck tools of the run.
+    pub mcp_config: Option<String>,
 }
 
 fn clean(v: &Option<String>) -> Option<&str> {
@@ -69,6 +73,13 @@ pub fn build_spawn(provider: Provider, prompt: &str, cwd: &str, mode: Mode, resu
                 args.push("--disallowedTools".into());
                 args.push(extra.disallowed.join(","));
             }
+            if let Some(c) = clean(&extra.mcp_config) {
+                args.extend(v(&["--mcp-config", c]));
+            }
+            if !extra.allowed.is_empty() {
+                args.push("--allowedTools".into());
+                args.push(extra.allowed.join(","));
+            }
             if let Some(r) = resume {
                 args.extend(v(&["--resume", r]));
             }
@@ -94,21 +105,36 @@ pub fn build_spawn(provider: Provider, prompt: &str, cwd: &str, mode: Mode, resu
             SpawnSpec { file: "codex".into(), args }
         }
         Provider::Gemini => {
-            let approval = match mode {
-                Mode::Plan => "default",
-                Mode::Edit => "auto_edit",
-                Mode::Full => "yolo",
-            };
-            let mut args = v(&["-o", "stream-json", "--approval-mode", approval]);
+            // Antigravity CLI. Headless, an action that needs approval is
+            // soft-denied rather than waited on, so no mode can hang.
+            let mut args = v(&["-p", &with_instructions(prompt, extra), "--output-format", "stream-json"]);
+            // agy has no read-only mode: `--mode plan` writes a plan and waits
+            // for approval, and the default mode writes outside the folder.
+            // "strict" denies every tool, which is the only safe Plan.
+            match mode {
+                Mode::Plan => args.extend(v(&["--settings", r#"{"toolPermission":"strict"}"#])),
+                Mode::Edit => args.extend(v(&["--mode", "accept-edits"])),
+                Mode::Full => args.push("--dangerously-skip-permissions".into()),
+            }
             if let Some(m) = clean(&extra.model) {
-                args.extend(v(&["-m", m]));
+                args.extend(v(&["--model", m]));
             }
             if let Some(r) = resume {
-                args.extend(v(&["--resume", r]));
+                args.extend(v(&["--conversation", r]));
             }
-            args.push(with_instructions(prompt, extra));
-            SpawnSpec { file: "gemini".into(), args }
+            SpawnSpec { file: GEMINI_BIN.into(), args }
         }
+    }
+}
+
+/// Gemini runs use the Antigravity CLI: Google retired Gemini CLI for
+/// personal Google AI plans in favour of it.
+pub const GEMINI_BIN: &str = "agy";
+
+fn bin(p: Provider) -> &'static str {
+    match p {
+        Provider::Gemini => GEMINI_BIN,
+        other => other.id(),
     }
 }
 
@@ -140,22 +166,49 @@ fn readiness(p: Provider) -> (bool, Option<String>) {
                 (false, Some("Not signed in — run `codex login`.".into()))
             }
         }
-        Provider::Gemini => {
-            if env("GEMINI_API_KEY") || env("GOOGLE_API_KEY") {
-                return (true, None);
-            }
-            let oauth = h.join(".gemini/google_accounts.json").exists();
-            if oauth && !env("GOOGLE_CLOUD_PROJECT") && !env("GOOGLE_CLOUD_PROJECT_ID") {
-                return (
-                    false,
-                    Some("Signed in with a Workspace account — set GOOGLE_CLOUD_PROJECT (or GEMINI_API_KEY) before running.".into()),
-                );
-            }
-            if !oauth {
-                return (false, Some("Not signed in — run `gemini` once to authenticate.".into()));
-            }
-            (true, None)
-        }
+        Provider::Gemini => gemini_readiness(),
+    }
+}
+
+/* ── Gemini sign-in (Antigravity CLI) ─────────────────────────────────── */
+
+fn agy_settings() -> Option<serde_json::Value> {
+    let raw = std::fs::read_to_string(home().join(".gemini/antigravity-cli/settings.json")).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+/// agy keeps its Google sign-in in the macOS keychain, so there is no file
+/// that names the account. What the files can show: whether agy has been
+/// set up at all, and whether it was switched to API-key auth without a key.
+pub fn gemini_readiness() -> (bool, Option<String>) {
+    let settings = agy_settings();
+    if settings.as_ref().and_then(|v| v.get("modelProvider")).and_then(|m| m.as_str()) == Some("gemini") && !env("GEMINI_API_KEY") {
+        return (false, Some("agy is set to API-key auth (modelProvider: gemini) but GEMINI_API_KEY is not set.".into()));
+    }
+    if !home().join(".gemini/antigravity-cli").exists() {
+        return (false, Some("Antigravity CLI has not been signed in yet — use Sign in with Google.".into()));
+    }
+    (true, None)
+}
+
+/// Kept for the UI: agy does not expose the signed-in account in a file.
+pub fn gemini_account() -> Option<String> {
+    None
+}
+
+/// Open `agy` in Terminal, where the Google browser sign-in runs.
+pub fn gemini_sign_in() -> Result<(), String> {
+    *CACHE.lock().unwrap() = None;
+    let r = run(
+        "osascript",
+        &["-e", "tell application \"Terminal\"", "-e", "activate", "-e", "do script \"agy\"", "-e", "end tell"],
+        &home(),
+        RunOpts { timeout: Duration::from_secs(10), input: None },
+    );
+    if r.ok {
+        Ok(())
+    } else {
+        Err(format!("Could not open Terminal: {} — run `agy` yourself to sign in.", r.stderr.trim()))
     }
 }
 
@@ -173,13 +226,13 @@ pub fn providers(force: bool) -> Vec<ProviderInfo> {
     let handles: Vec<_> = PROVIDERS
         .iter()
         .map(|&id| {
-            std::thread::spawn(move || match version_of(id.id()) {
+            std::thread::spawn(move || match version_of(bin(id)) {
                 None => ProviderInfo {
                     id,
                     installed: false,
                     version: None,
                     ready: false,
-                    reason: Some(format!("`{}` is not on PATH.", id.id())),
+                    reason: Some(format!("`{}` is not on PATH.", bin(id))),
                 },
                 Some(v) => {
                     let (ready, reason) = readiness(id);
@@ -205,6 +258,8 @@ mod tests {
             instructions: Some("Stay in the worktree.".into()),
             agents_json: Some("{}".into()),
             disallowed: vec!["Task(Plan)".into(), "Agent(Plan)".into()],
+            allowed: vec!["mcp__devdeck__delegate_gemini".into()],
+            mcp_config: Some("{\"mcpServers\":{}}".into()),
         };
         let c = build_spawn(Provider::Claude, "do it", "/p", Mode::Edit, None, &x);
         let a = c.args.join(" ");
@@ -215,6 +270,13 @@ mod tests {
         assert_eq!(k.args.last().unwrap(), "Stay in the worktree.\n\n---\n\ndo it");
         let i = k.args.iter().position(|s| s == "-m").unwrap();
         assert!(i < k.args.iter().position(|s| s == "resume").unwrap());
+        assert!(a.contains("--allowedTools mcp__devdeck__delegate_gemini") && a.contains("--mcp-config"), "{a}");
+        let g = build_spawn(Provider::Gemini, "look", "/p", Mode::Plan, Some("c1"), &SpawnExtras { model: Some("gemini-4-neon-high".into()), ..Default::default() });
+        assert_eq!(g.file, "agy");
+        let ga = g.args.join(" ");
+        assert!(ga.starts_with("-p look --output-format stream-json --settings {\"toolPermission\":\"strict\"}") && ga.contains("--model gemini-4-neon-high --conversation c1"), "{ga}");
+        let full = build_spawn(Provider::Gemini, "go", "/p", Mode::Full, None, &SpawnExtras::default());
+        assert!(full.args.iter().any(|a| a == "--dangerously-skip-permissions"));
         let none = build_spawn(Provider::Claude, "do it", "/p", Mode::Plan, None, &SpawnExtras::default());
         assert!(!none.args.iter().any(|s| s == "--model" || s == "--max-budget-usd"));
     }

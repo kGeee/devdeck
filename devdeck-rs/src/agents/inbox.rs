@@ -139,6 +139,7 @@ mod tests {
             error: None,
             setup: None,
             noon: None,
+            parent_run: None,
         }
     }
 

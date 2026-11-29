@@ -1,0 +1,272 @@
+<title>DevDeck Design Passes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a working light-table — pass rail across the top, the screen large in the
+   middle, the pass's change log and open issues beside it. Single dark look, the
+   app's own tokens, because the renders are of a dark-only app. */
+:root {
+  --bg: #0a0a0b;
+  --surface: #101012;
+  --surface-2: #17171a;
+  --border: #232328;
+  --border-strong: #2d2d34;
+  --fg: #e9e9ec;
+  --muted: #9a9aa3;
+  --faint: #6e6e78;
+  --accent: #3fb950;
+  --accent-wash: rgba(63, 185, 80, 0.12);
+  --amber: #d29922;
+  --amber-wash: rgba(210, 153, 34, 0.12);
+  --font-ui: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 1500px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h1 span { color: var(--faint); font-weight: 400; }
+.meta { font-family: var(--font-mono); font-size: 12px; color: var(--faint); }
+
+.passes { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.pass {
+  flex: 0 0 auto; text-align: left; background: var(--surface); border: 1px solid var(--border-strong);
+  color: var(--muted); border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; min-width: 180px;
+}
+.pass b { display: block; color: var(--fg); font-weight: 500; font-size: 13px; }
+.pass small { font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
+.pass[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
+.pass:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .main { grid-template-columns: minmax(0, 1fr); } }
+
+.viewer { display: grid; gap: 10px; min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.bar h2 { margin: 0; font-size: 15px; font-weight: 500; }
+.bar h2 small { color: var(--faint); font-weight: 400; margin-left: 6px; font-size: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 7px; overflow: hidden; }
+.seg button { background: transparent; border: 0; color: var(--muted); font: inherit; font-size: 12px; padding: 5px 11px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--fg); }
+.seg button:disabled { opacity: 0.4; cursor: default; }
+
+.stage { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; min-width: 0; }
+.stage img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+.cap { font-family: var(--font-mono); font-size: 11px; color: var(--faint); margin: 0 0 6px; }
+.swipe { position: relative; overflow: hidden; border-radius: 6px; cursor: ew-resize; touch-action: pan-y; user-select: none; }
+.swipe .top { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--cut, 50%)); }
+.swipe .line { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; background: var(--accent); transform: translateX(-1px); }
+.swipe .tag { position: absolute; top: 8px; font-family: var(--font-mono); font-size: 11px; background: rgba(10,10,11,.8); padding: 2px 7px; border-radius: 4px; }
+.swipe .tag.l { left: 8px; color: var(--muted); } .swipe .tag.r { right: 8px; color: var(--accent); }
+
+.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.thumb { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 5px; cursor: pointer; text-align: left; color: var(--muted); font: inherit; font-size: 11.5px; display: grid; gap: 4px; }
+.thumb img { width: 100%; aspect-ratio: 1600 / 997; object-fit: cover; object-position: top left; border-radius: 4px; max-width: 100%; }
+.thumb[aria-current="true"] { border-color: var(--accent); color: var(--fg); }
+.thumb .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 5px; vertical-align: middle; }
+.thumb .dot.issue { background: var(--amber); }
+
+aside { display: grid; gap: 14px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.panel h3 { margin: 0 0 8px; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
+.panel p { margin: 0; color: var(--muted); font-size: 13px; }
+ul.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+ul.log li { font-size: 13px; color: var(--muted); display: grid; gap: 3px; padding-left: 12px; border-left: 2px solid var(--border-strong); }
+ul.log li.here { border-left-color: var(--accent); color: var(--fg); }
+ul.issues li.here { border-left-color: var(--amber); }
+ul.log .where { font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
+.empty { color: var(--faint); font-size: 13px; }
+kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .thumb, .pass { transition: border-color .12s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>DevDeck <span>design passes</span></h1>
+    <div class="meta" id="meta">Loading…</div>
+  </header>
+
+  <nav class="passes" id="passes" aria-label="Design passes"></nav>
+
+  <div class="main">
+    <section class="viewer">
+      <div class="bar">
+        <h2 id="screen-title">—</h2>
+        <div class="seg" role="group" aria-label="View mode">
+          <button id="m-single" aria-pressed="true">This pass</button>
+          <button id="m-pair" aria-pressed="false">Side by side</button>
+          <button id="m-swipe" aria-pressed="false">Swipe</button>
+        </div>
+      </div>
+      <div class="stage" id="stage"></div>
+      <div class="meta">Arrow keys <kbd>←</kbd> <kbd>→</kbd> step through screens. A green dot marks a screen this pass changed; amber, a screen with an open issue.</div>
+      <div class="strip" id="strip"></div>
+    </section>
+
+    <aside>
+      <div class="panel"><h3>This pass</h3><p id="summary"></p></div>
+      <div class="panel"><h3>Changed</h3><ul class="log" id="changes"></ul></div>
+      <div class="panel"><h3>Next up</h3><ul class="log issues" id="issues"></ul></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+const S = { data: null, pass: 0, screen: 0, mode: "pair", cut: 50 };
+const $ = (id) => document.getElementById(id);
+const src = (pass, file) => `passes/${pass.id}/${file}.jpg`;
+const touches = (item, file) => item.screen === "*" || item.screen === file;
+
+function load() {
+  fetch("manifest.json").then((r) => r.json()).then((d) => {
+    S.data = d;
+    S.pass = d.passes.length - 1;
+    const h = location.hash.slice(1);
+    const i = d.passes.findIndex((p) => p.id === h);
+    if (i >= 0) S.pass = i;
+    render();
+  }).catch(() => { $("meta").textContent = "Could not load the pass list."; });
+}
+
+const has = (p, f) => !p.screens || p.screens.includes(f);
+// The newest pass before `i` that has this screen, for "before" views.
+const before = (i, f) => {
+  const earlier = S.data.passes.slice(0, i).reverse().filter((p) => has(p, f));
+  // A built pass compares with the last built pass; a screen that is new in
+  // the build compares with its concept mockup instead.
+  if (S.data.passes[i].kind !== "concept") return earlier.find((p) => p.kind !== "concept") || earlier[0];
+  return earlier[0];
+};
+// The newest pass up to `i` that has it, for thumbnails of untouched screens.
+const latest = (i, f) => S.data.passes.slice(0, i + 1).reverse().find((p) => has(p, f));
+
+function img(p, file, alt) {
+  const el = document.createElement("img"); el.src = src(p, file); el.alt = alt; return el;
+}
+
+function render() {
+  const d = S.data, pass = d.passes[S.pass], scr = d.screens[S.screen];
+  const here = has(pass, scr.file), prev = before(S.pass, scr.file);
+  $("meta").textContent = `${d.passes.length} passes · ${d.screens.length} screens · latest ${d.passes.at(-1).date}`;
+
+  $("passes").replaceChildren(...d.passes.map((p, i) => {
+    const b = document.createElement("button");
+    b.className = "pass"; b.setAttribute("aria-pressed", i === S.pass);
+    b.innerHTML = `<b></b><small></small>`;
+    b.querySelector("b").textContent = p.title;
+    b.querySelector("small").textContent = `${p.id.split("-")[0]} · ${p.kind === "concept" ? "concept · " : ""}${p.date}`;
+    b.onclick = () => {
+      S.pass = i;
+      if (!has(p, d.screens[S.screen].file)) S.screen = Math.max(0, d.screens.findIndex((s) => has(p, s.file)));
+      history.replaceState(null, "", "#" + p.id); render();
+    };
+    return b;
+  }));
+
+  const canCompare = here && !!prev;
+  const mode = canCompare ? S.mode : "single";
+  for (const m of ["single", "pair", "swipe"]) {
+    const b = $("m-" + m);
+    b.setAttribute("aria-pressed", mode === m);
+    b.disabled = m !== "single" && !canCompare;
+  }
+
+  $("screen-title").innerHTML = "";
+  $("screen-title").append(scr.name);
+  const sm = document.createElement("small");
+  sm.textContent = `${scr.group} · ${S.screen + 1} of ${d.screens.length}` + (here && !prev ? " · new in this pass" : "");
+  $("screen-title").append(sm);
+
+  const stage = $("stage");
+  stage.replaceChildren();
+  if (!here) {
+    const note = document.createElement("p"); note.className = "cap";
+    const last = latest(S.pass, scr.file);
+    note.textContent = last ? `Not part of this pass. Showing it as of “${last.title}”.` : "Not part of this pass.";
+    stage.append(note);
+    if (last) { const el = img(last, scr.file, `${scr.name}, ${last.title}`); el.style.opacity = ".55"; stage.append(el); }
+  } else if (mode === "single") {
+    stage.append(img(pass, scr.file, `${scr.name}, ${pass.title}`));
+  } else if (mode === "pair") {
+    const wrap = document.createElement("div"); wrap.className = "pair";
+    for (const [label, p] of [["Before · ", prev], ["After · ", pass]]) {
+      const fig = document.createElement("figure"); fig.style.margin = "0";
+      const cap = document.createElement("p"); cap.className = "cap"; cap.textContent = label + p.title;
+      fig.append(cap, img(p, scr.file, label + p.title)); wrap.append(fig);
+    }
+    stage.append(wrap);
+  } else {
+    stage.innerHTML = `<div class="swipe" id="swipe"><img alt=""><div class="top"><img alt=""></div><div class="line"></div><span class="tag l"></span><span class="tag r"></span></div>`;
+    const sw = $("swipe"), imgs = sw.querySelectorAll("img");
+    imgs[0].src = src(prev, scr.file); imgs[1].src = src(pass, scr.file);
+    imgs[0].alt = "Before"; imgs[1].alt = "After";
+    sw.querySelector(".tag.l").textContent = "before"; sw.querySelector(".tag.r").textContent = "after";
+    sw.style.setProperty("--cut", S.cut + "%");
+    const move = (e) => {
+      const r = sw.getBoundingClientRect();
+      S.cut = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+      sw.style.setProperty("--cut", S.cut + "%");
+    };
+    sw.addEventListener("pointermove", move);
+    sw.addEventListener("pointerdown", move);
+  }
+
+  $("strip").replaceChildren(...d.screens.map((s, i) => {
+    const b = document.createElement("button");
+    b.className = "thumb"; b.setAttribute("aria-current", i === S.screen);
+    b.innerHTML = `<img alt="" loading="lazy"><span></span>`;
+    const shown = latest(S.pass, s.file);
+    if (shown) b.querySelector("img").src = src(shown, s.file); else b.querySelector("img").remove();
+    if (!has(pass, s.file)) b.style.opacity = ".45";
+    const label = b.querySelector("span"); label.textContent = s.name;
+    if (pass.changes.some((c) => c.screen === s.file)) { const dot = document.createElement("i"); dot.className = "dot"; dot.title = "Changed in this pass"; label.append(dot); }
+    if (pass.issues.some((c) => c.screen === s.file)) { const dot = document.createElement("i"); dot.className = "dot issue"; dot.title = "Open issue"; label.append(dot); }
+    b.onclick = () => { S.screen = i; render(); };
+    return b;
+  }));
+
+  $("summary").textContent = pass.summary;
+  fill($("changes"), pass.changes, scr.file, "Nothing changed: this is the starting point.");
+  fill($("issues"), pass.issues, scr.file, "No open issues noted.");
+}
+
+function fill(ul, items, file, emptyText) {
+  ul.replaceChildren();
+  if (!items.length) { const p = document.createElement("p"); p.className = "empty"; p.textContent = emptyText; ul.append(p); return; }
+  const name = (f) => f === "*" ? "every screen" : (S.data.screens.find((s) => s.file === f) || { name: f }).name;
+  const sorted = [...items].sort((a, b) => touches(b, file) - touches(a, file));
+  for (const it of sorted) {
+    const li = document.createElement("li");
+    if (it.screen === file) li.className = "here";
+    const t = document.createElement("span"); t.textContent = it.text;
+    const w = document.createElement("span"); w.className = "where";
+    w.textContent = name(it.screen) + (it.file ? " · " + it.file : "");
+    li.append(t, w); ul.append(li);
+  }
+}
+
+for (const m of ["single", "pair", "swipe"]) $("m-" + m).onclick = () => { S.mode = m; render(); };
+document.addEventListener("keydown", (e) => {
+  if (!S.data || e.target.closest("input, textarea")) return;
+  const n = S.data.screens.length;
+  if (e.key === "ArrowRight") { S.screen = (S.screen + 1) % n; render(); }
+  if (e.key === "ArrowLeft") { S.screen = (S.screen - 1 + n) % n; render(); }
+});
+window.addEventListener("hashchange", () => {
+  if (!S.data) return;
+  const i = S.data.passes.findIndex((p) => p.id === location.hash.slice(1));
+  if (i >= 0) { S.pass = i; render(); }
+});
+load();
+</script>

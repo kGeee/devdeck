@@ -48,6 +48,9 @@ pub struct ChangesState {
     wt_stats: Loader<HashMap<String, WtStat>>,
     /// Pre-merge checks and the runs that worked in the shown worktree.
     wt_checks: Loader<WtChecks>,
+    /// (session id, prompt) of live runs working in the project's own
+    /// checkout: they may still be writing the files listed here.
+    live_here: Loader<Vec<(String, String)>>,
 }
 
 #[derive(Clone, Default)]
@@ -163,6 +166,25 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
     let staged: Vec<&FileChange> = status.files.iter().filter(|f| f.staged).collect();
     let unstaged: Vec<&FileChange> = status.files.iter().filter(|f| f.unstaged).collect();
 
+    // Open the first file's diff rather than an empty pane.
+    if cs.selected.is_none() {
+        if let Some(f) = unstaged.first().copied().or_else(|| staged.first().copied()) {
+            cs.selected = Some((f.path.clone(), !f.unstaged, f.untracked));
+            cs.diff.clear();
+        }
+    }
+
+    let project = p.name.clone();
+    cs.live_here.ensure(std::time::Duration::from_secs(10), move || {
+        crate::agents::agents()
+            .history(Some(&project))
+            .into_iter()
+            .filter(|r| r.status.live() && r.worktree_path.is_none())
+            .map(|r| (r.id, r.prompt))
+            .collect()
+    });
+    let live_here = cs.live_here.get().unwrap_or_default();
+
     egui::SidePanel::left("changes-list")
         .resizable(true)
         .default_width(380.0)
@@ -207,6 +229,33 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
                     ui.add_space(20.0);
                     ui.label(muted("Working tree clean."));
                     return;
+                }
+                if let Some((id, prompt)) = live_here.first() {
+                    egui::Frame::new()
+                        .fill(tint(AMBER, 0.08))
+                        .stroke(egui::Stroke::new(1.0_f32, tint(AMBER, 0.3)))
+                        .corner_radius(egui::CornerRadius::same(6))
+                        .inner_margin(egui::Margin::symmetric(10, 8))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            let n = live_here.len();
+                            let who = if n == 1 { "An agent run is".to_string() } else { format!("{n} agent runs are") };
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!("{who} live in this checkout and may still be editing these files. Commit after it finishes."))
+                                        .color(AMBER)
+                                        .size(12.0),
+                                )
+                                .wrap(),
+                            );
+                            ui.horizontal(|ui| {
+                                ui.add(egui::Label::new(faint(crate::util::truncate(prompt, 60))).truncate());
+                                if small_button(ui, "Open run").clicked() {
+                                    sig.open_session = Some((p.name.clone(), id.clone()));
+                                }
+                            });
+                        });
+                    ui.add_space(6.0);
                 }
                 if status.files.iter().any(|f| f.state == git::FileState::Conflicted) {
                     warn_note(ui, "Merge conflicts — resolve them before committing.");

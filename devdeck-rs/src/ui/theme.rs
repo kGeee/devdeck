@@ -3,24 +3,38 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
 
-pub const BG: Color32 = Color32::from_rgb(0x0a, 0x0a, 0x0b);
-pub const SURFACE: Color32 = Color32::from_rgb(0x10, 0x10, 0x12);
-pub const SURFACE_2: Color32 = Color32::from_rgb(0x17, 0x17, 0x1a);
-pub const SURFACE_3: Color32 = Color32::from_rgb(0x1e, 0x1e, 0x22);
-pub const FG: Color32 = Color32::from_rgb(0xe9, 0xe9, 0xec);
-pub const MUTED: Color32 = Color32::from_rgb(0x9a, 0x9a, 0xa3);
-pub const MUTED_2: Color32 = Color32::from_rgb(0x85, 0x85, 0x8f);
-pub const BORDER: Color32 = Color32::from_rgb(0x1e, 0x1e, 0x22);
-pub const BORDER_STRONG: Color32 = Color32::from_rgb(0x2d, 0x2d, 0x34);
-pub const ACCENT: Color32 = Color32::from_rgb(0x3f, 0xb9, 0x50);
+// Graphite neutrals with a slight blue bias (the overhaul concept, pass 02).
+pub const BG: Color32 = Color32::from_rgb(0x0d, 0x0f, 0x12);
+pub const RAIL: Color32 = Color32::from_rgb(0x0b, 0x0d, 0x10);
+pub const SURFACE: Color32 = Color32::from_rgb(0x14, 0x17, 0x1c);
+pub const SURFACE_2: Color32 = Color32::from_rgb(0x1a, 0x1e, 0x24);
+pub const SURFACE_3: Color32 = Color32::from_rgb(0x22, 0x27, 0x30);
+pub const FG: Color32 = Color32::from_rgb(0xe8, 0xeb, 0xf0);
+pub const FG_2: Color32 = Color32::from_rgb(0xb9, 0xc0, 0xcc);
+pub const MUTED: Color32 = Color32::from_rgb(0x8b, 0x94, 0xa3);
+pub const MUTED_2: Color32 = Color32::from_rgb(0x6e, 0x77, 0x86);
+pub const BORDER: Color32 = Color32::from_rgb(0x23, 0x28, 0x31);
+pub const BORDER_STRONG: Color32 = Color32::from_rgb(0x2e, 0x34, 0x40);
+/// Success and "running fine". Actions use PRIMARY.
+pub const ACCENT: Color32 = Color32::from_rgb(0x4c, 0xc3, 0x8a);
 pub const ACCENT_FG: Color32 = Color32::from_rgb(0x05, 0x13, 0x0a);
-pub const AMBER: Color32 = Color32::from_rgb(0xd2, 0x99, 0x22);
-pub const RED: Color32 = Color32::from_rgb(0xf0, 0x61, 0x6d);
-pub const BLUE: Color32 = Color32::from_rgb(0x58, 0xa6, 0xff);
-pub const VIOLET: Color32 = Color32::from_rgb(0xa3, 0x71, 0xf7);
+/// "You can act here": primary buttons, selection, focus.
+pub const PRIMARY: Color32 = Color32::from_rgb(0x7a, 0xa2, 0xff);
+pub const PRIMARY_INK: Color32 = Color32::from_rgb(0x0b, 0x14, 0x30);
+pub const AMBER: Color32 = Color32::from_rgb(0xe5, 0xa5, 0x4b);
+pub const RED: Color32 = Color32::from_rgb(0xf0, 0x70, 0x7a);
+pub const BLUE: Color32 = Color32::from_rgb(0x7a, 0xa2, 0xff);
+pub const VIOLET: Color32 = Color32::from_rgb(0xb0, 0x8c, 0xff);
 
+/// `c` at `alpha` opacity, as a CSS `rgb(… / alpha)` would show it.
+///
+/// egui blends in gamma space, which makes a low alpha read far stronger than
+/// the same value in the browser: 0.05 lands near 0.26 on screen (measured
+/// from the app's own framebuffer). The tokens here come from the web app,
+/// so undo that curve to keep washes and selections as faint as designed.
 pub fn tint(c: Color32, alpha: f32) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (alpha * 255.0) as u8)
+    let a = alpha.clamp(0.0, 1.0).powf(2.2);
+    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a * 255.0).round() as u8)
 }
 
 /// Use the system's own typefaces where they exist (San Francisco on macOS),
@@ -36,6 +50,8 @@ fn install_fonts(ctx: &egui::Context) {
     };
     add("system-ui", "/System/Library/Fonts/SFNS.ttf", FontFamily::Proportional);
     add("system-mono", "/System/Library/Fonts/SFNSMono.ttf", FontFamily::Monospace);
+    // Line icons (Phosphor), as a fallback font: `egui_phosphor::regular::*`.
+    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     ctx.set_fonts(fonts);
 }
 
@@ -76,8 +92,8 @@ pub fn install(ctx: &egui::Context) {
     v.window_stroke = Stroke::new(1.0_f32, BORDER_STRONG);
     v.window_corner_radius = CornerRadius::same(10);
     v.menu_corner_radius = CornerRadius::same(8);
-    v.selection.bg_fill = tint(ACCENT, 0.28);
-    v.selection.stroke = Stroke::new(1.0_f32, ACCENT);
+    v.selection.bg_fill = tint(PRIMARY, 0.28);
+    v.selection.stroke = Stroke::new(1.0_f32, PRIMARY);
     v.hyperlink_color = BLUE;
     v.override_text_color = None;
     v.warn_fg_color = AMBER;
@@ -105,11 +121,17 @@ pub fn install(ctx: &egui::Context) {
 
     v.widgets.active.bg_fill = SURFACE_3;
     v.widgets.active.weak_bg_fill = SURFACE_3;
-    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT);
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, PRIMARY);
     v.widgets.active.fg_stroke = Stroke::new(1.0_f32, FG);
     v.widgets.active.corner_radius = r;
     v.widgets.active.expansion = 0.0;
 
     v.widgets.open = v.widgets.active;
-    ctx.set_style(style);
+    // DevDeck is dark-only. egui keeps a style per theme and follows the
+    // system's appearance, so with macOS in light mode a bare set_style left
+    // text fields, bold text and the ⌘K panel in egui's light colours. Pin
+    // the theme and give both slots the same style.
+    ctx.set_theme(egui::ThemePreference::Dark);
+    ctx.set_style_of(egui::Theme::Dark, style.clone());
+    ctx.set_style_of(egui::Theme::Light, style);
 }

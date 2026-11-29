@@ -142,7 +142,7 @@ pub fn create(provider: Provider) -> Box<dyn Adapter> {
     match provider {
         Provider::Claude => Box::new(Claude::new("Claude")),
         Provider::Codex => Box::new(Codex::default()),
-        Provider::Gemini => Box::new(Gemini { inner: Claude::new("Gemini"), open: HashSet::new() }),
+        Provider::Gemini => Box::new(Agy::default()),
     }
 }
 
@@ -626,84 +626,151 @@ impl Adapter for Codex {
     }
 }
 
-/* ── Gemini -o stream-json ────────────────────────────────────────────── */
+/* ── Antigravity CLI (agy) --output-format stream-json ────────────────── */
 
-/// Gemini's stream-json is modelled on Claude Code's, so assistant/user/result
-/// events go to the Claude adapter. What differs is discrete `tool_call` /
-/// `tool_call_update` events, handled here.
-pub struct Gemini {
-    inner: Claude,
-    open: HashSet<String>,
+/// Gemini runs go through the Antigravity CLI, which replaced Gemini CLI for
+/// Google AI subscriptions. Its stream has three events, keyed by `event`:
+/// `init`, `step_update` (one per step transition or text chunk) and
+/// `result`. A step's index is its identity; `state` is ACTIVE until DONE.
+#[derive(Default)]
+pub struct Agy {
+    /// Tool steps started and not yet DONE, by step index.
+    open: HashSet<i64>,
+    /// Assistant text so far, per step index.
+    text: HashMap<i64, String>,
+    settled: bool,
 }
 
-impl Gemini {
-    fn status_of(v: Option<&Value>) -> ToolStatus {
-        let s = v.and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
-        if s.contains("error") || s.contains("fail") || s.contains("cancel") {
-            ToolStatus::Error
-        } else if s.contains("success") || s.contains("complete") || s.contains("done") {
-            ToolStatus::Ok
-        } else {
-            ToolStatus::Running
+impl Agy {
+    fn usage(u: Option<&Value>) -> Option<Usage> {
+        let u = u?;
+        Some(Usage {
+            input_tokens: num(u.get("input_tokens")),
+            output_tokens: num(u.get("output_tokens")) + num(u.get("thinking_tokens")),
+            cache_read_tokens: num(u.get("cache_read_tokens")),
+            ..Default::default()
+        })
+    }
+
+    fn step(&mut self, p: &Value, sink: &mut Sink) {
+        let idx = num(p.get("step_index"));
+        let done = st(p, "state").map(|s| s.eq_ignore_ascii_case("DONE")).unwrap_or(false);
+        match st(p, "step_type").unwrap_or("") {
+            "agent_response" => {
+                if let Some(d) = st(p, "text_delta") {
+                    self.text.entry(idx).or_default().push_str(d);
+                }
+                if done {
+                    if let Some(t) = self.text.remove(&idx).filter(|t| !t.trim().is_empty()) {
+                        sink.message(ROOT, MessageKind::Text, t);
+                    }
+                }
+            }
+            "tool" => {
+                let id = format!("step_{idx}");
+                let info = p.get("tool_info").cloned().unwrap_or(Value::Null);
+                if !self.open.contains(&idx) {
+                    let name = st(p, "tool_name").or_else(|| st(&info, "name")).unwrap_or("tool").to_string();
+                    let input = info.get("parameters").cloned().unwrap_or(Value::Null);
+                    let call = new_call(&id, ROOT, &name, &input, &sink.cwd());
+                    sink.set_activity(ROOT, Some(activity_for(&call.name, &call.summary)));
+                    sink.tool_start(call);
+                    self.open.insert(idx);
+                }
+                if done {
+                    let (status, out) = match info.get("error").filter(|e| !e.is_null()) {
+                        Some(e) => (ToolStatus::Error, st(e, "message").map(String::from).unwrap_or_else(|| e.to_string())),
+                        None => (
+                            ToolStatus::Ok,
+                            match info.get("output") {
+                                Some(Value::String(s)) => s.clone(),
+                                Some(Value::Null) | None => String::new(),
+                                Some(o) => o.to_string(),
+                            },
+                        ),
+                    };
+                    sink.tool_end(&id, status, (!out.is_empty()).then(|| preview(&out)));
+                    self.open.remove(&idx);
+                    sink.set_activity(ROOT, None);
+                }
+            }
+            _ => {}
         }
     }
 }
 
-impl Adapter for Gemini {
+impl Adapter for Agy {
     fn init(&mut self, sink: &mut Sink) {
-        self.inner.init(sink);
+        sink.node(root_node("Gemini"));
     }
 
     fn line(&mut self, raw: &str, sink: &mut Sink) {
         let Ok(ev) = serde_json::from_str::<Value>(raw) else { return };
-        match st(&ev, "type").unwrap_or("") {
-            "tool_call" => {
-                let id = st(&ev, "id").or_else(|| st(&ev, "call_id")).map(String::from).unwrap_or_else(|| synthetic_id("call"));
-                let name = st(&ev, "name").or_else(|| st(&ev, "tool")).unwrap_or("tool").to_string();
-                let input = ev.get("args").or_else(|| ev.get("input")).or_else(|| ev.get("parameters")).cloned().unwrap_or(Value::Null);
-                let call = new_call(&id, ROOT, &name, &input, &sink.cwd());
-                let activity = activity_for(&call.name, &call.summary);
-                self.open.insert(id);
-                sink.tool_start(call);
-                sink.set_activity(ROOT, Some(activity));
+        let kind = st(&ev, "event").unwrap_or("");
+        let p = ev.get(kind).unwrap_or(&Value::Null);
+        match kind {
+            "init" => {
+                let model = st(p, "model").map(String::from);
+                sink.node_patch(ROOT, |n| n.model = model.clone());
+                sink.meta(st(p, "conversation_id").map(String::from), model);
             }
-            "tool_call_update" => {
-                let Some(id) = st(&ev, "id").or_else(|| st(&ev, "call_id")).map(String::from) else { return };
-                if !self.open.contains(&id) {
-                    return;
+            "step_update" => {
+                if sink.s.provider_session_id.is_none() {
+                    sink.meta(st(p, "conversation_id").map(String::from), None);
                 }
-                let status = Self::status_of(ev.get("status").or_else(|| ev.get("state")));
-                if status == ToolStatus::Running {
-                    return;
+                self.step(p, sink);
+            }
+            "result" => {
+                // The conversation id often arrives only here.
+                if sink.s.provider_session_id.is_none() {
+                    sink.meta(st(p, "conversation_id").map(String::from), None);
                 }
-                let out = ev.get("result").or_else(|| ev.get("output")).or_else(|| ev.get("response")).or_else(|| ev.get("error"));
-                let text = out.map(|o| match o {
-                    Value::String(s) => preview(s),
-                    other => preview(&other.to_string()),
+                if let Some(u) = Self::usage(p.get("usage")) {
+                    sink.usage(u);
+                }
+                let response = st(p, "response").map(String::from).filter(|r| !r.trim().is_empty());
+                // Headless, agy soft-denies what it cannot ask about and then
+                // stops with an empty reply. Say what it was not allowed.
+                let denied: Vec<String> = p
+                    .get("denied_actions")
+                    .and_then(|d| d.as_array())
+                    .map(|a| a.iter().filter_map(|x| st(x, "action").map(String::from)).collect())
+                    .unwrap_or_default();
+                let blocked = response.is_none() && !denied.is_empty();
+                let ok = !blocked && st(p, "status").map(|s| s.eq_ignore_ascii_case("SUCCESS")).unwrap_or(false);
+                let error = if blocked {
+                    Some(format!(
+                        "Stopped: it needed permission for {} that this run's access does not allow.",
+                        denied.join(", ")
+                    ))
+                } else {
+                    st(p, "error").map(String::from).or_else(|| (!ok).then(|| format!("agy reported {}", st(p, "status").unwrap_or("no status"))))
+                };
+                sink.finish(if ok { AgentStatus::Succeeded } else { AgentStatus::Failed }, Some(response), Some(if ok { None } else { error }));
+                let status = if ok { NodeStatus::Done } else { NodeStatus::Failed };
+                sink.node_patch(ROOT, |n| {
+                    n.status = status;
+                    n.ended_at = Some(now_ms());
+                    n.activity = None;
                 });
-                sink.tool_end(&id, status, text);
-                self.open.remove(&id);
-                sink.set_activity(ROOT, None);
+                self.settled = true;
             }
-            "session" => sink.meta(
-                st(&ev, "session_id").or_else(|| st(&ev, "id")).map(String::from),
-                st(&ev, "model").map(String::from),
-            ),
-            "error" => {
-                let msg = st(&ev, "message")
-                    .or_else(|| ev.get("error").and_then(|e| st(e, "message")))
-                    .unwrap_or("Gemini error");
-                sink.finish(AgentStatus::Failed, None, Some(Some(msg.to_string())));
-            }
-            _ => self.inner.line(raw, sink),
+            _ => {}
         }
     }
 
     fn close(&mut self, exit_code: Option<i32>, sink: &mut Sink) {
-        for id in std::mem::take(&mut self.open) {
-            sink.tool_end(&id, ToolStatus::Error, Some("Run ended".into()));
+        for idx in std::mem::take(&mut self.open) {
+            sink.tool_end(&format!("step_{idx}"), ToolStatus::Error, Some("Run ended".into()));
         }
-        self.inner.close(exit_code, sink);
+        if !self.settled {
+            let ok = exit_code == Some(0);
+            sink.finish(
+                if ok { AgentStatus::Succeeded } else { AgentStatus::Failed },
+                None,
+                Some((!ok).then(|| format!("agy exited with code {}", code_str(exit_code)))),
+            );
+        }
     }
 }
 
@@ -735,6 +802,52 @@ mod tests {
             messages: vec![],
             ext: RunExt::default(),
         }
+    }
+
+    #[test]
+    fn agy_stream() {
+        let mut s = session();
+        let mut a = Agy::default();
+        let lines = [
+            r#"{"event":"init","init":{"conversation_id":"c1","cwd":"/proj","model":"gemini-4-neon-high","tools":["run_command"],"permission_mode":"request-review"}}"#,
+            r#"{"event":"step_update","step_update":{"conversation_id":"c1","step_index":1,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"git status"}}}}"#,
+            r#"{"event":"step_update","step_update":{"conversation_id":"c1","step_index":1,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"git status"},"output":"clean"}}}"#,
+            r#"{"event":"step_update","step_update":{"conversation_id":"c1","step_index":2,"state":"ACTIVE","step_type":"agent_response","text_delta":"All "}}"#,
+            r#"{"event":"step_update","step_update":{"conversation_id":"c1","step_index":2,"state":"DONE","step_type":"agent_response","text_delta":"good."}}"#,
+            r#"{"event":"result","result":{"conversation_id":"c1","status":"SUCCESS","response":"All good.","num_turns":1,"usage":{"input_tokens":10,"output_tokens":4,"thinking_tokens":2,"cache_read_tokens":1,"total_tokens":17}}}"#,
+        ];
+        let mut sink = Sink { s: &mut s };
+        a.init(&mut sink);
+        for l in lines {
+            a.line(l, &mut sink);
+        }
+        a.close(Some(0), &mut sink);
+        assert_eq!(s.provider_session_id.as_deref(), Some("c1"));
+        assert_eq!(s.model.as_deref(), Some("gemini-4-neon-high"));
+        assert_eq!(s.tool_calls.len(), 1);
+        assert_eq!(s.tool_calls[0].status, ToolStatus::Ok);
+        assert_eq!(s.messages.last().unwrap().text, "All good.");
+        assert_eq!((s.status, s.result.as_deref()), (AgentStatus::Succeeded, Some("All good.")));
+        assert_eq!(s.usage.output_tokens, 6);
+
+        let mut f = session();
+        let mut sink = Sink { s: &mut f };
+        let mut a = Agy::default();
+        a.init(&mut sink);
+        a.line(r#"{"event":"result","result":{"status":"ERROR","error":"unknown model"}}"#, &mut sink);
+        a.close(Some(1), &mut sink);
+        assert_eq!((f.status, f.error.as_deref()), (AgentStatus::Failed, Some("unknown model")));
+
+        // A soft-denied action: SUCCESS, an empty reply, and what was denied.
+        let mut d = session();
+        let mut sink = Sink { s: &mut d };
+        let mut a = Agy::default();
+        a.init(&mut sink);
+        a.line(r#"{"event":"result","result":{"conversation_id":"c9","status":"SUCCESS","response":"","denied_actions":[{"action":"command","display_name":"Bash"}]}}"#, &mut sink);
+        a.close(Some(0), &mut sink);
+        assert_eq!(d.status, AgentStatus::Failed);
+        assert_eq!(d.provider_session_id.as_deref(), Some("c9"));
+        assert!(d.error.unwrap().contains("permission for command"));
     }
 
     #[test]

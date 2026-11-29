@@ -211,7 +211,8 @@ fn services_card(ui: &mut egui::Ui, ms: &mut MemoryState) {
     ui.add_space(12.0);
 }
 
-fn stage_card(ui: &mut egui::Ui, title: &str, h: &Health, extra: Option<String>) {
+fn stage_card(ui: &mut egui::Ui, title: &str, h: &Health, extra: Option<String>, action: Option<(&str, bool)>) -> bool {
+    let mut clicked = false;
     card(ui, |ui| ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
         ui.horizontal(|ui| {
             dot(ui, stage_color(h.status), h.status == Stage::Warn);
@@ -232,10 +233,39 @@ fn stage_card(ui: &mut egui::Ui, title: &str, h: &Health, extra: Option<String>)
         if let Some(e) = extra {
             ui.label(faint(e));
         }
+        if let Some((label, enabled)) = action {
+            ui.add_space(2.0);
+            clicked = button(ui, label, Variant::Default, enabled).clicked();
+        }
     }));
+    clicked
 }
 
-pub fn show(ui: &mut egui::Ui, ms: &mut MemoryState, projects: &[ProjectInfo], _sig: &mut Signals) {
+/// Lay cards out in a row with an arrow in each gap, so the pipeline reads
+/// as the chain it is. Returns whatever each card returned.
+fn chain<const N: usize>(ui: &mut egui::Ui, add: impl FnOnce(&mut [egui::Ui]) -> [(egui::Rect, bool); N]) -> [bool; N] {
+    let normal = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = 26.0;
+    let out = ui.columns(N, |c| {
+        for col in c.iter_mut() {
+            col.spacing_mut().item_spacing.x = normal;
+        }
+        add(c)
+    });
+    ui.spacing_mut().item_spacing.x = normal;
+    for w in out.windows(2) {
+        let at = egui::pos2((w[0].0.right() + w[1].0.left()) / 2.0, w[0].0.top() + 24.0);
+        ui.painter().text(at, egui::Align2::CENTER_CENTER, "→", egui::FontId::proportional(15.0), MUTED);
+    }
+    out.map(|(_, clicked)| clicked)
+}
+
+fn in_card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> bool) -> (egui::Rect, bool) {
+    let r = ui.scope(add);
+    (r.response.rect, r.inner)
+}
+
+pub fn show(ui: &mut egui::Ui, ms: &mut MemoryState, projects: &[ProjectInfo], sig: &mut Signals) {
     ms.status.ensure(Duration::from_secs(10), || agentlog::status(false));
     let drain = agentlog::drain_state();
     if drain.running {
@@ -270,55 +300,143 @@ pub fn show(ui: &mut egui::Ui, ms: &mut MemoryState, projects: &[ProjectInfo], _
                 return;
             };
 
-            ui.columns(3, |c| {
-                stage_card(&mut c[0], "Capture", &s.capture, None);
-                stage_card(&mut c[1], "Spool", &s.spool, s.drained_at.map(|t| format!("last saved a turn {}", relative_time(t))));
-                stage_card(&mut c[2], "Database", &s.db, s.db_stats.last_entry_at.map(|t| format!("last entry {}", relative_time(t))));
-            });
-            ui.add_space(8.0);
-            ui.columns(3, |c| {
-                stage_card(&mut c[0], "clawd workers", &s.clawd, Some(format!("{} active runs in db", s.runs_active)));
-                stage_card(&mut c[1], "Explorer", &s.explorer, None);
-                card(&mut c[2], |ui| {
-                    ui.set_min_height(0.0);
-                    ui.label(RichText::new("Entries").strong());
-                    ui.label(RichText::new(fmt_count(s.db_stats.entries)).size(22.0).strong().color(ACCENT));
-                    ui.label(faint(format!("{} in 24h · {} repos · {} open follow-ups", s.db_stats.entries_24h, s.db_stats.repos, s.db_stats.open_follow_ups)));
-                });
-            });
-            ui.add_space(12.0);
-
-            // Drain
-            card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    section_label(ui, "Drain the spool");
-                    ui.label(faint(format!("{} manifests waiting", s.spool_waiting)));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if button(ui, if drain.running { "Draining…" } else { "Run drainer" }, Variant::Default, !drain.running).clicked() {
-                            agentlog::start_drain();
-                        }
-                    });
-                });
-                ui.label(faint("The Stop hook runs the drainer in the background after each turn. This runs the same script here and shows its output."));
-                if drain.started_at.is_some() {
-                    let status = if drain.running {
-                        "running".to_string()
-                    } else {
-                        format!("exited {}", drain.exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".into()))
-                    };
-                    ui.label(faint(format!("{status} · started with {} waiting", drain.spool_before.unwrap_or(0))));
-                    egui::Frame::new().fill(BG).corner_radius(6).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+            // Services that are down, said once at the top with the fix.
+            let down: Vec<(&str, Sidecar)> = [("clawd workers", &s.clawd, Sidecar::Clawd), ("the explorer", &s.explorer, Sidecar::Explorer)]
+                .into_iter()
+                .filter(|(_, h, _)| h.status == Stage::Down)
+                .map(|(name, _, sc)| (name, sc))
+                .collect();
+            if !down.is_empty() {
+                egui::Frame::new()
+                    .fill(tint(RED, 0.08))
+                    .stroke(egui::Stroke::new(1.0_f32, tint(RED, 0.35)))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(12, 10))
+                    .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        egui::ScrollArea::vertical().id_salt("drain-out").max_height(180.0).stick_to_bottom(true).show(ui, |ui| {
-                            for l in &drain.lines {
-                                ui.label(mono(l).size(11.0).color(MUTED));
+                        ui.horizontal(|ui| {
+                            dot(ui, RED, false);
+                            let names: Vec<&str> = down.iter().map(|(n, _)| *n).collect();
+                            let n = down.len();
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new(format!("{n} service{} down", if n == 1 { " is" } else { "s are" })).strong().color(RED));
+                                ui.label(muted(format!("{} {} running.", capitalize(&names.join(" and ")), if n == 1 { "isn't" } else { "aren't" })).size(12.0));
+                            });
+                            let startable = down.iter().all(|(_, sc)| sc.dir().is_some());
+                            if startable {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if button(ui, if n == 1 { "Start it" } else { "Start both" }, Variant::Danger, true).clicked() {
+                                        for (_, sc) in &down {
+                                            if let Err(e) = sidecars::start(*sc) {
+                                                ms.service_error = Some(e);
+                                            }
+                                        }
+                                        ms.status.invalidate();
+                                    }
+                                });
                             }
                         });
                     });
-                    if !drain.running {
-                        ms.status.invalidate();
-                    }
+                ui.add_space(12.0);
+            }
+
+            // The pipeline, as the chain it is.
+            section_label(ui, "Pipeline");
+            ui.add_space(4.0);
+            let drain_health = if drain.running {
+                Health { status: Stage::Warn, detail: Some("Draining now…".into()) }
+            } else if s.spool_waiting > 0 {
+                Health { status: Stage::Warn, detail: Some(format!("{} manifests waiting", s.spool_waiting)) }
+            } else {
+                Health { status: Stage::Ok, detail: Some("Nothing waiting".into()) }
+            };
+            let db_extra = match (s.db_stats.latency_ms, s.db_stats.last_entry_at) {
+                (Some(ms_), Some(t)) => Some(format!("{ms_} ms · last entry {}", relative_time(t))),
+                (None, Some(t)) => Some(format!("last entry {}", relative_time(t))),
+                _ => None,
+            };
+            let [_, _, run_drain, _] = chain(ui, |c| {
+                [
+                    in_card(&mut c[0], |ui| stage_card(ui, "Capture", &s.capture, None, None)),
+                    in_card(&mut c[1], |ui| {
+                        stage_card(ui, "Spool", &s.spool, s.drained_at.map(|t| format!("last saved a turn {}", relative_time(t))), None)
+                    }),
+                    in_card(&mut c[2], |ui| {
+                        stage_card(
+                            ui,
+                            "Drainer",
+                            &drain_health,
+                            Some("Runs after every turn".into()),
+                            Some((if drain.running { "Draining…" } else { "Run now" }, !drain.running)),
+                        )
+                    }),
+                    in_card(&mut c[3], |ui| stage_card(ui, "Database", &s.db, db_extra, None)),
+                ]
+            });
+            if run_drain {
+                agentlog::start_drain();
+            }
+            ui.add_space(8.0);
+            let side = |sc: Sidecar, h: &Health| -> Option<(&'static str, bool)> {
+                (h.status == Stage::Down && sc.dir().is_some()).then_some(("Start", true))
+            };
+            let [start_clawd, start_explorer] = chain(ui, |c| {
+                [
+                    in_card(&mut c[0], |ui| {
+                        stage_card(
+                            ui,
+                            "clawd workers",
+                            &s.clawd,
+                            Some(format!("write to the database · {} active runs", s.runs_active)),
+                            side(Sidecar::Clawd, &s.clawd),
+                        )
+                    }),
+                    in_card(&mut c[1], |ui| {
+                        stage_card(ui, "Explorer", &s.explorer, Some("reads the database".into()), side(Sidecar::Explorer, &s.explorer))
+                    }),
+                ]
+            });
+            for (go, sc) in [(start_clawd, Sidecar::Clawd), (start_explorer, Sidecar::Explorer)] {
+                if go {
+                    ms.service_error = sidecars::start(sc).err();
+                    ms.status.invalidate();
                 }
+            }
+            if let Some(e) = &ms.service_error {
+                error_note(ui, e);
+            }
+
+            // Drainer output, when it has been run from here.
+            if drain.started_at.is_some() {
+                ui.add_space(8.0);
+                let status = if drain.running {
+                    "running".to_string()
+                } else {
+                    format!("exited {}", drain.exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".into()))
+                };
+                ui.label(faint(format!("Drainer {status} · started with {} waiting", drain.spool_before.unwrap_or(0))));
+                egui::Frame::new().fill(BG).corner_radius(6).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    egui::ScrollArea::vertical().id_salt("drain-out").max_height(180.0).stick_to_bottom(true).show(ui, |ui| {
+                        for l in &drain.lines {
+                            ui.label(mono(l).size(11.0).color(MUTED));
+                        }
+                    });
+                });
+                if !drain.running {
+                    ms.status.invalidate();
+                }
+            }
+            ui.add_space(14.0);
+
+            // Totals, as one line rather than a card.
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 18.0;
+                ui.label(RichText::new(fmt_count(s.db_stats.entries)).size(22.0).strong().color(ACCENT));
+                ui.label(muted("entries"));
+                ui.label(RichText::new(format!("{} in 24h", s.db_stats.entries_24h)).color(FG));
+                ui.label(RichText::new(format!("{} repos", s.db_stats.repos)).color(FG));
+                ui.label(RichText::new(format!("{} open follow-ups", s.db_stats.open_follow_ups)).color(if s.db_stats.open_follow_ups > 0 { AMBER } else { FG }));
             });
             ui.add_space(12.0);
 
@@ -391,8 +509,16 @@ pub fn show(ui: &mut egui::Ui, ms: &mut MemoryState, projects: &[ProjectInfo], _
                     }
                     for f in &s.follow_ups {
                         ui.add(egui::Label::new(RichText::new(&f.body).size(12.0)).wrap());
-                        ui.label(faint(format!("{} · {}", f.repo, relative_time(f.created_at))));
-                        ui.add_space(2.0);
+                        ui.horizontal(|ui| {
+                            ui.label(faint(format!("{} · {}", f.repo, relative_time(f.created_at))));
+                            if small_button(ui, "Start run")
+                                .on_hover_text("Open this project's Agents tab with the follow-up as the prompt")
+                                .clicked()
+                            {
+                                sig.draft_run = Some((f.repo.clone(), f.body.clone()));
+                            }
+                        });
+                        ui.add_space(4.0);
                     }
                 });
             });
@@ -442,4 +568,12 @@ pub fn show(ui: &mut egui::Ui, ms: &mut MemoryState, projects: &[ProjectInfo], _
             });
         });
     });
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
 }

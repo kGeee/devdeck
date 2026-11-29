@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8"><title>History</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.split { display: grid; grid-template-columns: 300px minmax(0, 1fr); flex: 1; min-height: 0; }
+.br { border-right: 1px solid var(--border); padding: 16px 12px; display: grid; gap: 4px; align-content: start; }
+.b { padding: 9px 10px; border-radius: 9px; display: grid; gap: 4px; }
+.b.on { background: var(--surface-2); }
+.b .n { display: flex; gap: 8px; align-items: center; font: 500 13px var(--mono); }
+.b .s { font-size: 11.5px; color: var(--faint); padding-left: 24px; }
+.newb { margin-top: 10px; display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px dashed var(--border-2); border-radius: 9px; color: var(--muted); font-size: 13px; }
+.hist { padding: 20px 28px; display: grid; gap: 18px; align-content: start; overflow: hidden; }
+.sync { display: flex; align-items: center; gap: 16px; padding: 14px 18px; }
+.ahead { display: flex; gap: 18px; font-size: 13px; }
+.ahead b { font-size: 18px; font-weight: 600; display: block; }
+.graph { padding: 6px 0; }
+.c { display: grid; grid-template-columns: 56px 1fr auto auto; gap: 12px; align-items: center; padding: 8px 18px 8px 0; }
+.lane { position: relative; height: 100%; min-height: 34px; }
+.lane::before { content: ""; position: absolute; left: 28px; top: 0; bottom: 0; width: 2px; background: var(--border-2); }
+.lane i { position: absolute; left: 22px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); }
+.lane i.agent { border-color: var(--plan); }
+.lane i.merge { border-color: var(--muted); }
+.lane.side::after { content: ""; position: absolute; left: 44px; top: 0; bottom: 0; width: 2px; background: rgba(229,165,75,.5); }
+.c .t { font-size: 13.5px; }
+.c .s { font-size: 11.5px; color: var(--faint); }
+.day { padding: 10px 18px 4px 56px; font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+</style>
+<div class="app">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main">
+    <div data-ptop="history"></div>
+    <div class="split">
+      <div class="br">
+        <div class="label" style="padding:0 10px 6px">Branches</div>
+        <div class="b on"><div class="n"><i data-i="branch" data-s="14"></i>devdeck-rs-release<span class="chip accent" style="height:18px;margin-left:auto">current</span></div><div class="s">12 ahead of main · not published</div></div>
+        <div class="b"><div class="n"><i data-i="branch" data-s="14"></i>main</div><div class="s">default · up to date with origin</div></div>
+        <div class="b"><div class="n"><i data-i="branch" data-s="14"></i>ao/dev-1</div><div class="s">merged into main · 3 months ago</div></div>
+        <div class="label" style="padding:14px 10px 6px">Agent worktrees</div>
+        <div class="b"><div class="n"><i data-i="sparkles" data-s="14"></i>wt/gemini-signin</div><div class="s">Gemini sign-in run · 5 files, not merged</div></div>
+        <div class="b"><div class="n"><i data-i="sparkles" data-s="14"></i>wt/release-plan</div><div class="s">merged · safe to remove</div></div>
+        <div class="newb"><i data-i="plus" data-s="14"></i>New branch from here</div>
+      </div>
+      <div class="hist">
+        <div class="card sync">
+          <div class="ahead"><div><b>12</b><span class="muted">commits ahead of main</span></div><div><b>0</b><span class="muted">behind</span></div><div><b class="warn" style="color:var(--warn)">23</b><span class="muted">uncommitted files</span></div></div>
+          <div style="margin-left:auto" class="row"><span class="faint" style="font-size:12.5px">Last fetched 10 days ago</span><span class="btn sm">Fetch</span><span class="btn primary sm"><i data-i="push" data-s="13"></i>Publish branch</span></div>
+        </div>
+        <div class="card graph">
+          <div class="card-h" style="padding-bottom:6px"><h3>devdeck-rs-release</h3><span class="more">Commits made by agent runs are tagged</span></div>
+          <div class="c"><span class="lane"><i style="border-style:dashed;border-color:var(--warn)"></i></span><div><div class="t" style="color:var(--warn)">23 uncommitted changes</div><div class="s">theme.rs, agent_setup.rs and 21 more</div></div><span></span><span class="btn sm">Commit</span></div>
+          <div class="day">Nov 18</div>
+          <div class="c"><span class="lane"><i></i></span><div><div class="t">Run view: render Markdown, stop repeating the answer, give the run the page</div><div class="s mono">ebc876b · kGeee</div></div><span class="chip plan">from a run</span><span class="faint" style="font-size:12px">10d</span></div>
+          <div class="c"><span class="lane"><i></i></span><div><div class="t">A design pass over the whole app, and a way to see it</div><div class="s mono">68098b0 · kGeee</div></div><span class="chip plan">from a run</span><span class="faint" style="font-size:12px">10d</span></div>
+          <div class="c"><span class="lane"><i></i></span><div><div class="t">Show Noon tasks in Runs, Graph and the Needs-you inbox</div><div class="s mono">8d2528d · kGeee</div></div><span></span><span class="faint" style="font-size:12px">11d</span></div>
+          <div class="day">Nov 17</div>
+          <div class="c"><span class="lane"><i></i></span><div><div class="t">Agents pane: expandable tool calls, a one-line setup, threaded runs</div><div class="s mono">31e8f82 · kGeee</div></div><span></span><span class="faint" style="font-size:12px">11d</span></div>
+          <div class="c"><span class="lane"><i></i></span><div><div class="t">Fix the release build: pin pnpm, and build the explorer without a .env</div><div class="s mono">7a2f03b · kGeee</div></div><span></span><span class="faint" style="font-size:12px">11d</span></div>
+          <div class="c"><span class="lane"><i class="merge"></i></span><div><div class="t">Merge origin/main (DevDeck OS v1 kernel)</div><div class="s mono">b7570c0 · kGeee</div></div><span class="chip">merge</span><span class="faint" style="font-size:12px">11d</span></div>
+          <div class="c"><span class="lane"><i></i></span><div><div class="t">Add the DevDeck release pipeline</div><div class="s mono">aa218c4 · kGeee</div></div><span></span><span class="faint" style="font-size:12px">11d</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

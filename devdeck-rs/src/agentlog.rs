@@ -359,7 +359,10 @@ fn probe_spool() -> (Health, usize) {
     let stuck = stuck_claims();
     let stuck_note = if stuck > 0 { format!(" · {stuck} abandoned claim{} (.processing)", if stuck == 1 { "" } else { "s" }) } else { String::new() };
     if files.is_empty() {
-        return (Health::new(Stage::Ok, format!("Drained{stuck_note}")), 0);
+        // Abandoned claims are never retried, so they need a person: say so
+        // instead of reporting a clean spool.
+        let stage = if stuck > 0 { Stage::Warn } else { Stage::Ok };
+        return (Health::new(stage, format!("Drained{stuck_note}")), 0);
     }
     let oldest = oldest_age(&files);
     if let Some(a) = alert_for(files.len(), oldest, drain_verdict().as_ref()) {

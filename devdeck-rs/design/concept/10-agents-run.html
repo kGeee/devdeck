@@ -1,0 +1,75 @@
+<!doctype html><meta charset="utf-8"><title>Run</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; flex: 1; min-height: 0; }
+.story { padding: 22px 0 0; overflow: hidden; display: flex; flex-direction: column; }
+.col { width: min(760px, 100% - 56px); margin: 0 auto; display: grid; gap: 16px; }
+.you { justify-self: end; max-width: 80%; background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px 14px 4px 14px; padding: 10px 14px; font-size: 14px; }
+.say { font-size: 14.5px; line-height: 1.65; color: var(--fg); }
+.say p { margin: 0 0 8px; }
+.steps { border-left: 1px solid var(--border-2); margin-left: 11px; padding-left: 22px; display: grid; gap: 10px; }
+.stp { position: relative; display: grid; gap: 4px; }
+.stp::before { content: ""; position: absolute; left: -28px; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); border: 2px solid var(--ok); }
+.stp.now::before { border-color: var(--warn); background: var(--warn); box-shadow: 0 0 0 4px var(--warn-wash); }
+.stp .h { font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.stp .h .faint { font-size: 12px; }
+.stp .d { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; }
+.tag { font: 11.5px var(--mono); background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 1px 7px; color: var(--fg-2); }
+.note { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--fg-2); display: flex; gap: 10px; }
+.note b { color: var(--plan); font-weight: 500; }
+.follow { margin-top: auto; border-top: 1px solid var(--border); padding: 14px 0; background: var(--bg); }
+.fbox { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border-2); border-radius: 12px; padding: 8px 8px 8px 14px; color: var(--faint); }
+.side { border-left: 1px solid var(--border); padding: 18px; display: grid; gap: 18px; align-content: start; }
+.side h4 { margin: 0 0 8px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+.stat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat div { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; }
+.stat b { display: block; font-size: 16px; font-weight: 600; }
+.stat span { font-size: 11.5px; color: var(--faint); }
+.ff { display: flex; justify-content: space-between; font-size: 12.5px; padding: 5px 0; }
+.who { display: grid; gap: 8px; font-size: 13px; }
+.who div { display: flex; gap: 8px; align-items: center; }
+</style>
+<div class="app">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main">
+    <div class="top">
+      <span class="btn ghost sm" style="padding:0 6px"><i data-i="right" data-s="14" style="transform:rotate(180deg)"></i></span>
+      <div class="grow"><h1 class="ell">We need renders of every page so we can improve the UI</h1><div class="crumb">projects · started 11 min ago by you · Make changes</div></div>
+      <span class="chip warn"><span class="dot"></span>Working</span>
+      <span class="btn"><i data-i="pause" data-s="14"></i>Pause</span>
+      <span class="btn ghost"><i data-i="terminal" data-s="14"></i>Raw log</span>
+    </div>
+    <div class="split">
+      <div class="story">
+        <div class="col">
+          <div class="you">We need renders of every page so that we can augment and improve the UI aspects.</div>
+          <div class="say"><p>The app already has a screenshot walk covering 12 screens. I'll add the three overlays it misses, run it, and look through every screen.</p></div>
+          <div class="steps">
+            <div class="stp"><div class="h">Found the existing screenshot walk <span class="faint">4 reads · 9s</span></div><div class="d"><span class="tag">ui/shots.rs</span><span class="tag">ui/mod.rs</span></div></div>
+            <div class="stp"><div class="h">Added the setup dialog and ⌘K switcher to the walk <span class="faint">3 edits</span></div><div class="d"><span class="tag">shots.rs <span class="add">+14</span></span><span class="tag">agents_pane.rs <span class="add">+12</span></span><span class="tag">mod.rs <span class="add">+16</span></span></div></div>
+            <div class="stp"><div class="h">Built and rendered 15 screens <span class="faint">cargo build · 42s</span></div><div class="d">Saved to <span class="tag">Claude outputs/renders</span></div></div>
+          </div>
+          <div class="note"><i data-i="alert" data-s="15" style="color:var(--plan)"></i><div><b>Found a bug.</b> macOS is in light mode, so egui drew text fields, bold text and the ⌘K panel in its light colours. The fix is to pin the dark theme.</div></div>
+          <div class="steps">
+            <div class="stp"><div class="h">Pinned the dark theme and corrected tint opacity <span class="faint">2 edits</span></div><div class="d"><span class="tag">theme.rs <span class="add">+14</span> <span class="del">−3</span></span></div></div>
+            <div class="stp now"><div class="h">Rendering pass 1 for the design gallery <span class="faint">running · 38s</span></div><div class="d">15 of 15 screens · writing JPEGs</div></div>
+          </div>
+        </div>
+        <div class="follow"><div class="col"><div class="fbox">Add to this run, or steer it…<span style="margin-left:auto" class="btn sm">Send</span></div></div></div>
+      </div>
+      <div class="side">
+        <div><h4>So far</h4><div class="stat"><div><b>53</b><span>steps</span></div><div><b>11m</b><span>elapsed</span></div><div><b>4</b><span>files changed</span></div><div><b>$0.00</b><span>subscription</span></div></div></div>
+        <div><h4>Files changed</h4>
+          <div class="ff"><span class="mono">ui/theme.rs</span><span><span class="add">+14</span> <span class="del">−3</span></span></div>
+          <div class="ff"><span class="mono">ui/agent_setup.rs</span><span><span class="add">+19</span> <span class="del">−6</span></span></div>
+          <div class="ff"><span class="mono">ui/shots.rs</span><span><span class="add">+12</span> <span class="del">−2</span></span></div>
+          <div class="ff"><span class="mono">scripts/render-design.sh</span><span class="add">+31</span></div>
+          <span class="btn sm" style="margin-top:6px">Review all changes</span>
+        </div>
+        <div><h4>Who's working</h4><div class="who"><div><span class="dot pulse" style="color:var(--warn)"></span>Claude Opus · main</div><div class="faint"><span class="dot" style="color:var(--faint)"></span>No helpers started</div></div></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

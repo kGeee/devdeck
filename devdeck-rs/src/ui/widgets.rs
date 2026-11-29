@@ -15,7 +15,7 @@ pub enum Variant {
 
 pub fn button(ui: &mut Ui, label: &str, variant: Variant, enabled: bool) -> Response {
     let (fill, text, stroke) = match variant {
-        Variant::Primary => (ACCENT, ACCENT_FG, Stroke::NONE),
+        Variant::Primary => (PRIMARY, PRIMARY_INK, Stroke::NONE),
         Variant::Danger => (tint(RED, 0.12), RED, Stroke::new(1.0_f32, tint(RED, 0.4))),
         Variant::Ghost => (Color32::TRANSPARENT, MUTED, Stroke::NONE),
         Variant::Default => (SURFACE_2, FG, Stroke::new(1.0_f32, BORDER_STRONG)),
@@ -309,7 +309,7 @@ pub fn row<R>(ui: &mut Ui, selected: bool, add: impl FnOnce(&mut Ui) -> R) -> (R
     ui.painter().set(bg, egui::Shape::rect_filled(rect, CornerRadius::same(6), fill));
     if selected {
         let bar = egui::Rect::from_min_size(rect.min, egui::vec2(2.0, rect.height()));
-        ui.painter().rect_filled(bar.shrink2(egui::vec2(0.0, 4.0)), CornerRadius::same(1), ACCENT);
+        ui.painter().rect_filled(bar.shrink2(egui::vec2(0.0, 4.0)), CornerRadius::same(1), PRIMARY);
     }
     (resp.on_hover_cursor(egui::CursorIcon::PointingHand), inner.inner)
 }

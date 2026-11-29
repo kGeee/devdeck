@@ -15,6 +15,10 @@
 //!   limit DevDeck enforces, and the UI says so.
 //!
 //! Codex and Gemini have no subagents; for them only the main model applies.
+//!
+//! Gemini can still work *for* a Claude run: with `gemini` set, the run gets
+//! a `delegate_gemini` MCP tool (see `orch::bridge`) that starts Gemini CLI
+//! runs, signed in with the user's Google account, as its workers.
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -42,6 +46,24 @@ pub fn model_scale(alias: &str) -> (u8, u8) {
 }
 
 pub const ADVISOR_NAME: &str = "advisor";
+
+/// The MCP tool a Claude run calls to hand a task to Gemini.
+pub const GEMINI_TOOL: &str = "mcp__devdeck__delegate_gemini";
+
+/// Gemini CLI runs a Claude orchestrator may start as workers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GeminiWorkers {
+    /// Passed to `gemini -m`; None is the CLI's default model.
+    #[serde(default)]
+    pub model: Option<String>,
+}
+
+const ORCHESTRATOR_PROMPT: &str = "You are the orchestrator of this run. Gemini agents do the hands-on work; you plan, decide and verify. \
+Hand implementation, search and test work to Gemini with the `delegate_gemini` tool: one self-contained task per call, naming the files, \
+the goal and how to check it is done, because a worker sees nothing of this conversation. Calls that touch different files may run at the \
+same time; never give two running workers the same files. Read what each worker changed (git diff) before building on it, and send a \
+follow-up task when it fell short. Do the final check yourself before reporting the task done.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,16 +149,19 @@ pub enum Preset {
     Fast,
     Balanced,
     Max,
+    /// Fable plans and checks; Gemini workers do the work.
+    Orchestrate,
     Custom,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 4] = [Preset::Fast, Preset::Balanced, Preset::Max, Preset::Custom];
+    pub const ALL: [Preset; 5] = [Preset::Fast, Preset::Balanced, Preset::Max, Preset::Orchestrate, Preset::Custom];
     pub fn label(self) -> &'static str {
         match self {
             Self::Fast => "Fast and cheap",
             Self::Balanced => "Balanced",
             Self::Max => "Max quality",
+            Self::Orchestrate => "Fable + Gemini",
             Self::Custom => "Custom",
         }
     }
@@ -152,6 +177,9 @@ pub struct AgentSetup {
     /// Model for subagents that do not name their own.
     pub subagent_model: Option<String>,
     pub subagents: Vec<Subagent>,
+    /// Gemini workers the main model can hand tasks to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gemini: Option<GeminiWorkers>,
 }
 
 impl Default for AgentSetup {
@@ -236,7 +264,7 @@ pub fn project_agents(project_path: &str) -> Vec<(String, String, Option<String>
 impl AgentSetup {
     /// A preset applied over the subagents a project has.
     pub fn preset(p: Preset, project: &[(String, String, Option<String>)]) -> Self {
-        let mut s = Self { preset: p, model: None, advisor: None, subagent_model: None, subagents: vec![] };
+        let mut s = Self { preset: p, model: None, advisor: None, subagent_model: None, subagents: vec![], gemini: None };
         for (name, desc) in BUILTINS {
             s.subagents.push(Subagent { name: name.into(), source: Source::Builtin, enabled: true, model: None, description: desc.into(), can: "read".into() });
         }
@@ -280,6 +308,14 @@ impl AgentSetup {
                 set(&mut s, "test-runner", true, Some("sonnet"));
                 set(&mut s, "reviewer", true, Some("opus"));
             }
+            Preset::Orchestrate => {
+                // Claude's own helpers are off so the work goes to Gemini;
+                // Explore stays for quick reads the orchestrator wants itself.
+                s.model = Some("fable".into());
+                s.gemini = Some(GeminiWorkers::default());
+                set(&mut s, "Plan", false, None);
+                set(&mut s, "general-purpose", false, None);
+            }
         }
         s
     }
@@ -314,6 +350,9 @@ impl AgentSetup {
         let mut parts = vec![self.model.clone().unwrap_or_else(|| "default model".into())];
         if let Some(a) = &self.advisor {
             parts.push(format!("advisor {}", a.model));
+        }
+        if let Some(g) = &self.gemini {
+            parts.push(format!("gemini workers{}", g.model.as_deref().map(|m| format!(" ({m})")).unwrap_or_default()));
         }
         let n = self.enabled().count();
         parts.push(format!("{n} subagent{}", if n == 1 { "" } else { "s" }));
@@ -358,6 +397,12 @@ impl AgentSetup {
             disallowed.push(format!("Task({})", a.name));
             disallowed.push(format!("Agent({})", a.name));
         }
+        if self.gemini.is_some() {
+            instructions = Some(match instructions {
+                Some(i) => format!("{ORCHESTRATOR_PROMPT}\n\n{i}"),
+                None => ORCHESTRATOR_PROMPT.to_string(),
+            });
+        }
         let mut env = Vec::new();
         if let Some(m) = self.subagent_model.as_deref().filter(|m| !m.is_empty()) {
             env.push(("CLAUDE_CODE_SUBAGENT_MODEL".to_string(), m.to_string()));
@@ -367,6 +412,7 @@ impl AgentSetup {
             disallowed,
             env,
             instructions,
+            gemini: self.gemini.clone(),
         }
     }
 }
@@ -378,6 +424,8 @@ pub struct Launch {
     pub disallowed: Vec<String>,
     pub env: Vec<(String, String)>,
     pub instructions: Option<String>,
+    /// Set when the run gets the `delegate_gemini` tool.
+    pub gemini: Option<GeminiWorkers>,
 }
 
 /* ── Per-project defaults ─────────────────────────────────────────────── */
@@ -444,6 +492,20 @@ mod tests {
         s.subagents.retain(|a| a.name != "Explore");
         s.reconcile(&[]);
         assert!(s.subagents.iter().any(|a| a.name == "Explore"), "built-ins come back");
+    }
+
+    #[test]
+    fn fable_orchestrates_gemini() {
+        let s = AgentSetup::preset(Preset::Orchestrate, &[]);
+        assert_eq!(s.model.as_deref(), Some("fable"));
+        let l = s.claude_launch();
+        assert!(l.gemini.is_some());
+        assert!(l.instructions.unwrap().contains("delegate_gemini"));
+        assert!(l.disallowed.contains(&"Agent(general-purpose)".to_string()));
+        assert!(s.summary().contains("gemini workers"));
+        // Older saved setups have no `gemini` key.
+        let old: AgentSetup = serde_json::from_str(r#"{"preset":"balanced","model":"sonnet","advisor":null,"subagentModel":null,"subagents":[]}"#).unwrap();
+        assert!(old.gemini.is_none());
     }
 
     #[test]

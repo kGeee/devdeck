@@ -21,16 +21,6 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
                 return;
             };
 
-            // Headline stats.
-            ui.columns(3, |cols| {
-                let dirty = git.status.as_ref().map(|s| s.files.len()).unwrap_or(0);
-                stat(&mut cols[0], "Changes", &dirty.to_string(), if dirty > 0 { AMBER } else { MUTED }, sig, Tab::Changes);
-                let prs = gh.as_ref().map(|g| if g.available { g.prs.len().to_string() } else { "—".into() }).unwrap_or_else(|| "…".into());
-                stat(&mut cols[1], "Open PRs", &prs, BLUE, sig, Tab::Prs);
-                stat(&mut cols[2], "Scripts", &p.scripts.len().to_string(), VIOLET, sig, Tab::Scripts);
-            });
-            ui.add_space(14.0);
-
             if !git.is_repo {
                 card(ui, |ui| {
                     ui.label(RichText::new("Not a git repository").strong());
@@ -38,6 +28,9 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
                 });
                 return;
             }
+
+            needs_attention(ui, &git, sig);
+            ui.add_space(14.0);
 
             card(ui, |ui| {
                 section_label(ui, "Repository");
@@ -105,6 +98,12 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
                             });
                         });
                     }
+                    let prs = gh.as_ref().map(|g| if g.available { g.prs.len().to_string() } else { "—".into() }).unwrap_or_else(|| "…".into());
+                    field(ui, "Open PRs", |ui| {
+                        if ui.link(mono(prs)).clicked() {
+                            sig.goto_tab = Some(Tab::Prs);
+                        }
+                    });
                 });
             });
             ui.add_space(14.0);
@@ -115,7 +114,14 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
                 if git.commits.is_empty() {
                     ui.label(faint("No commits yet."));
                 }
+                let mut day = String::new();
                 for c in &git.commits {
+                    let d = day_label(&c.date);
+                    if d != day {
+                        ui.add_space(if day.is_empty() { 0.0 } else { 6.0 });
+                        ui.label(RichText::new(&d).size(11.5).strong().color(MUTED));
+                        day = d;
+                    }
                     ui.horizontal(|ui| {
                         ui.label(mono(&c.short).color(BLUE).size(11.5));
                         ui.add(egui::Label::new(RichText::new(&c.subject)).truncate());
@@ -144,14 +150,96 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
     });
 }
 
-fn stat(ui: &mut egui::Ui, label: &str, value: &str, color: egui::Color32, sig: &mut Signals, tab: Tab) {
-    let resp = card(ui, |ui| {
-        ui.label(faint(label));
-        ui.label(RichText::new(value).size(24.0).strong().color(color));
-    });
-    let _ = resp;
-    let r = ui.min_rect();
-    if ui.interact(r, ui.id().with(label), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-        sig.goto_tab = Some(tab);
+/// What needs doing in this repo, each with the button that does it (or
+/// opens the tab that does). Says so plainly when nothing does.
+fn needs_attention(ui: &mut egui::Ui, git: &crate::git::GitOverview, sig: &mut Signals) {
+    use crate::git::FileState;
+    let s = git.status.clone().unwrap_or_default();
+    let mut items: Vec<(egui::Color32, String, String, &str, Tab)> = Vec::new();
+
+    if !s.files.is_empty() {
+        let new = s.files.iter().filter(|f| f.untracked || f.state == FileState::Added).count();
+        let conflicted = s.files.iter().filter(|f| f.state == FileState::Conflicted).count();
+        let changed = s.files.len() - new;
+        let mut parts = Vec::new();
+        if changed > 0 {
+            parts.push(format!("{changed} changed"));
+        }
+        if new > 0 {
+            parts.push(format!("{new} new"));
+        }
+        if conflicted > 0 {
+            parts.push(format!("{conflicted} in conflict"));
+        }
+        let n = s.files.len();
+        items.push((
+            if conflicted > 0 { RED } else { AMBER },
+            format!("{n} uncommitted change{}", if n == 1 { "" } else { "s" }),
+            format!("{}.", parts.join(", ")),
+            "Review changes",
+            Tab::Changes,
+        ));
+    }
+    if !s.detached && !s.unborn && s.upstream.is_none() {
+        if let Some(b) = &s.branch {
+            items.push((
+                AMBER,
+                "Branch isn't on a remote".into(),
+                format!("{b} has no upstream, so its commits exist only on this machine."),
+                "Open History",
+                Tab::Branches,
+            ));
+        }
+    }
+    if let Some(n) = s.behind.filter(|n| *n > 0) {
+        items.push((BLUE, format!("{n} commit{} behind", if n == 1 { "" } else { "s" }), "Pull to catch up with the upstream branch.".into(), "Open History", Tab::Branches));
+    }
+    let stale = match git.fetched_at {
+        Some(t) => crate::util::now_ms() - t > 12 * 3600 * 1000,
+        None => s.upstream.is_some(),
+    };
+    if stale {
+        let when = git.fetched_at.map(relative_time).unwrap_or_else(|| "never".into());
+        items.push((MUTED, format!("Last fetched {when}"), "Ahead/behind counts may be out of date.".into(), "Open History", Tab::Branches));
+    }
+
+    section_label(ui, "Needs attention");
+    ui.add_space(4.0);
+    if items.is_empty() {
+        ok_note(ui, "Nothing needs attention: the working tree is clean and the branch is in sync.");
+        return;
+    }
+    let cols = items.len().min(3);
+    for chunk in items.chunks(cols) {
+        ui.columns(cols, |c| {
+            for (i, (color, title, body, action, tab)) in chunk.iter().enumerate() {
+                card(&mut c[i], |ui| {
+                    ui.horizontal(|ui| {
+                        dot(ui, *color, false);
+                        ui.label(RichText::new(title).strong());
+                    });
+                    ui.add(egui::Label::new(muted(body).size(12.0)).wrap());
+                    ui.add_space(2.0);
+                    if button(ui, action, Variant::Default, true).clicked() {
+                        sig.goto_tab = Some(*tab);
+                    }
+                });
+            }
+        });
+        ui.add_space(8.0);
+    }
+}
+
+/// "Today", "Yesterday" or "Aug 23" for an ISO commit date.
+fn day_label(iso: &str) -> String {
+    let Some(day) = iso.get(..10).and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()) else {
+        return String::new();
+    };
+    let today = chrono::Local::now().date_naive();
+    match (today - day).num_days() {
+        0 => "Today".into(),
+        1 => "Yesterday".into(),
+        _ if day.format("%Y").to_string() == today.format("%Y").to_string() => day.format("%b %-d").to_string(),
+        _ => day.format("%b %-d, %Y").to_string(),
     }
 }

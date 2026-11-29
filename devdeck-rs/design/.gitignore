@@ -1,0 +1,4 @@
+raw/
+# Rendered screenshots: regenerate with scripts/render-design.sh and design/concept/render.sh.
+passes/
+concept/out/

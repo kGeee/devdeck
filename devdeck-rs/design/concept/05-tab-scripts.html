@@ -1,0 +1,66 @@
+<!doctype html><meta charset="utf-8"><title>Scripts</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); flex: 1; min-height: 0; }
+.left { padding: 20px 24px; display: grid; gap: 16px; align-content: start; border-right: 1px solid var(--border); overflow: hidden; }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tile { padding: 13px 14px; display: grid; gap: 6px; }
+.tile .h { display: flex; align-items: center; gap: 8px; }
+.tile .h b { font-weight: 500; font-size: 14px; }
+.tile code { font: 11.5px var(--mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.tile .ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); }
+.tile.run { border-color: rgba(229,165,75,.4); }
+.tile.run .ic { background: var(--warn-wash); color: var(--warn); }
+.tile .last { font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.out { display: flex; flex-direction: column; min-width: 0; }
+.oh { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-bottom: 1px solid var(--border); }
+.term { flex: 1; margin: 16px 22px; background: #090a0d; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; font: 12.5px/1.75 var(--mono); color: var(--fg-2); overflow: hidden; }
+.term .ok { color: var(--ok); } .term .w { color: var(--warn); } .term .f { color: var(--faint); }
+.fixit { margin: 0 22px 16px; padding: 12px 14px; border-radius: 10px; background: var(--warn-wash); display: flex; gap: 12px; align-items: center; font-size: 13px; }
+</style>
+<div class="app">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main">
+    <div data-ptop="scripts"></div>
+    <div class="split">
+      <div class="left">
+        <div class="section-t"><h2>Everyday</h2><span>From package.json</span></div>
+        <div class="tiles">
+          <div class="card tile"><div class="h"><span class="ic"><i data-i="play" data-s="14"></i></span><b>Dev server</b><span class="chip" style="margin-left:auto">header</span></div><code>next dev -H 127.0.0.1 -p 4321</code><div class="last">Use Start at the top of the page</div></div>
+          <div class="card tile run"><div class="h"><span class="ic"><i data-i="zap" data-s="14"></i></span><b>Build</b><span class="chip warn" style="margin-left:auto"><span class="dot"></span>running</span></div><code>next build</code><div class="last">Started 24s ago</div></div>
+          <div class="card tile"><div class="h"><span class="ic"><i data-i="check" data-s="14"></i></span><b>Test</b><span class="btn sm" style="margin-left:auto">Run</span></div><code>tsx --test lib/os/__tests__/**/*.test.ts</code><div class="last"><span class="add">●</span> passed yesterday · 41 tests</div></div>
+          <div class="card tile"><div class="h"><span class="ic"><i data-i="eye" data-s="14"></i></span><b>Lint</b><span class="btn sm" style="margin-left:auto">Run</span></div><code>next lint</code><div class="last"><span class="del">●</span> 3 warnings last time</div></div>
+        </div>
+        <div class="section-t" style="margin-top:6px"><h2>Phone access</h2><span>Tailscale</span></div>
+        <div class="tiles">
+          <div class="card tile"><div class="h"><span class="ic"><i data-i="globe" data-s="14"></i></span><b>Share on tailnet</b><span class="btn sm" style="margin-left:auto">Run</span></div><code>tailscale serve --bg --https=4321 …</code></div>
+          <div class="card tile"><div class="h"><span class="ic"><i data-i="x" data-s="14"></i></span><b>Stop sharing</b><span class="btn sm" style="margin-left:auto">Run</span></div><code>tailscale serve --https=4321 off</code></div>
+        </div>
+        <div class="section-t" style="margin-top:6px"><h2>Other</h2><span>2 scripts</span></div>
+        <div class="tiles">
+          <div class="card tile"><div class="h"><span class="ic"><i data-i="terminal" data-s="14"></i></span><b>pwa</b><span class="btn sm" style="margin-left:auto">Run</span></div><code>DEVDECK_DIST_DIR=.next-pwa next build && …</code></div>
+          <div class="card tile"><div class="h"><span class="ic"><i data-i="terminal" data-s="14"></i></span><b>start</b><span class="btn sm" style="margin-left:auto">Run</span></div><code>next start -H 127.0.0.1 -p 4321</code></div>
+        </div>
+      </div>
+      <div class="out">
+        <div class="oh"><b style="font-weight:500">Build</b><span class="chip warn"><span class="dot"></span>running · 24s</span><span class="mono faint" style="font-size:12px">next build</span><span style="margin-left:auto" class="row"><span class="btn sm"><i data-i="x" data-s="13"></i>Stop</span></span></div>
+        <div class="term">
+          <div>▲ Next.js 15.2.4</div>
+          <div class="f">  - Environments: .env.local</div>
+          <div>&nbsp;</div>
+          <div>  Creating an optimized production build ...</div>
+          <div class="ok">✓ Compiled successfully in 9.1s</div>
+          <div class="w">⚠ Linting: 3 warnings</div>
+          <div class="f">  ./components/agents/AllRunsPane.tsx</div>
+          <div class="f">  41:9  React Hook useMemo has a missing dependency: 'filter'</div>
+          <div>&nbsp;</div>
+          <div>  Collecting page data ...</div>
+          <div>  Generating static pages (12/24) <span class="w">▍</span></div>
+        </div>
+        <div class="fixit"><span style="color:var(--warn)"><i data-i="sparkles"></i></span><div class="grow">3 lint warnings, all missing hook dependencies in <span class="mono">components/agents</span>.</div><span class="btn sm">Ask an agent to fix</span></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

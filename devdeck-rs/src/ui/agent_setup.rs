@@ -5,7 +5,8 @@ use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke};
 
 use super::theme::*;
 use super::widgets::*;
-use crate::agents::setup::{self, Advisor, AgentSetup, Preset, Source, Trigger, ADVISOR_NAME, CLAUDE_MODELS};
+use crate::agents::providers;
+use crate::agents::setup::{self, Advisor, AgentSetup, GeminiWorkers, Preset, Source, Trigger, ADVISOR_NAME, CLAUDE_MODELS};
 use crate::agents::types::{AgentSession, ModelUsage, Provider};
 
 /// Short family name for a model id ("claude-sonnet-4-…" → "sonnet").
@@ -41,6 +42,47 @@ fn caption(ui: &mut egui::Ui, text: &str) {
     ui.add_sized([70.0, 18.0], egui::Label::new(RichText::new(text).size(12.0).color(MUTED)));
 }
 
+const SIGN_IN_MSG: &str = "gemini-sign-in-msg";
+
+/// Gemini's Google sign-in state, with a button to sign in when it is not.
+/// Reads two small files, no process, so it is cheap enough per frame.
+pub fn gemini_sign_in(ui: &mut egui::Ui) {
+    let (ready, reason) = providers::gemini_readiness();
+    ui.horizontal_wrapped(|ui| {
+        match (ready, providers::gemini_account()) {
+            (true, Some(acct)) => {
+                badge(ui, "signed in", ACCENT);
+                ui.label(faint(format!("Google account {acct} · uses your Google AI plan")));
+            }
+            (true, None) => {
+                badge(ui, "agy ready", ACCENT);
+                ui.label(faint("Runs through the Antigravity CLI on your Google sign-in."));
+            }
+            (false, _) => {
+                badge(ui, "not signed in", AMBER);
+                ui.label(faint(reason.unwrap_or_default()));
+            }
+        }
+        if !ready {
+            if button(ui, "Sign in with Google", Variant::Default, true)
+                .on_hover_text("Opens the Antigravity CLI (agy) in Terminal, where the Google browser sign-in runs.")
+                .clicked()
+            {
+                let msg = match providers::gemini_sign_in() {
+                    Ok(()) => "Finish the Google sign-in from the Terminal window, then quit agy there.".to_string(),
+                    Err(e) => e,
+                };
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(SIGN_IN_MSG), msg));
+            }
+        }
+    });
+    if let Some(msg) = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::new(SIGN_IN_MSG))) {
+        if !ready {
+            ui.label(faint(msg));
+        }
+    }
+}
+
 /// What the composer edits. Returns true when "Configure…" was clicked.
 pub fn composer_block(ui: &mut egui::Ui, provider: Provider, s: &mut AgentSetup, model_text: &mut String, budget: &mut String) -> bool {
     let mut open = false;
@@ -54,6 +96,9 @@ pub fn composer_block(ui: &mut egui::Ui, provider: Provider, s: &mut AgentSetup,
                 text_input(ui, budget, "none", 56.0).on_hover_text("Only Claude Code enforces a budget.");
             });
             ui.label(faint(format!("{} has no subagents or advisor; only the model applies.", provider.short())));
+            if provider == Provider::Gemini {
+                gemini_sign_in(ui);
+            }
             return;
         }
         ui.horizontal(|ui| {
@@ -112,6 +157,17 @@ pub fn composer_block(ui: &mut egui::Ui, provider: Provider, s: &mut AgentSetup,
                 ui.label(faint(format!("+{}", on.len() - 5)));
             }
         });
+        if let Some(g) = &s.gemini {
+            ui.horizontal_wrapped(|ui| {
+                caption(ui, "Workers");
+                egui::Frame::new().fill(tint(BLUE, 0.12)).corner_radius(CornerRadius::same(9)).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+                    ui.add(egui::Label::new(RichText::new(format!("gemini · {}", g.model.as_deref().unwrap_or("default"))).monospace().size(10.5).color(BLUE)).extend());
+                });
+                if !providers::gemini_readiness().0 {
+                    ui.label(RichText::new("Gemini is not signed in").size(11.5).color(AMBER));
+                }
+            });
+        }
         ui.horizontal(|ui| {
             caption(ui, "Budget $");
             text_input(ui, budget, "none", 64.0).on_hover_text("Stops the run at this spend. Shared by the main model, the advisor and every subagent.");
@@ -178,14 +234,20 @@ pub fn dialog(ctx: &egui::Context, project: &str, draft: &mut AgentSetup) -> Dia
             });
         });
         ui.add_space(8.0);
-        egui::ScrollArea::vertical().max_height(ctx.screen_rect().height() * 0.72).show(ui, |ui| {
+        ui.spacing_mut().scroll.dormant_handle_opacity = 0.3;
+        egui::ScrollArea::vertical()
+            .max_height(ctx.screen_rect().height() * 0.78)
+            // The app hides idle scroll bars; here the subagents table sits
+            // below the fold, so keep the bar visible as the cue to scroll.
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .show(ui, |ui| {
             // Presets
             ui.label(faint("PRESET"));
             ui.horizontal(|ui| {
                 let declared: Vec<_> = draft.subagents.iter().filter(|a| a.source == Source::Project).map(|a| (a.name.clone(), a.description.clone(), a.model.clone())).collect();
                 for p in Preset::ALL {
                     let sample = if p == Preset::Custom { draft.clone() } else { AgentSetup::preset(p, &declared) };
-                    let r = card(ui, draft.preset == p, ACCENT, 188.0, |ui| {
+                    let r = card(ui, draft.preset == p, ACCENT, 146.0, |ui| {
                         ui.label(RichText::new(p.label()).strong().size(13.0));
                         ui.label(RichText::new(sample.summary()).monospace().size(10.5).color(MUTED));
                     });
@@ -274,6 +336,33 @@ pub fn dialog(ctx: &egui::Context, project: &str, draft: &mut AgentSetup) -> Dia
             });
             ui.add_space(14.0);
 
+            // Gemini workers
+            egui::Frame::new().fill(tint(BLUE, 0.05)).stroke(Stroke::new(1.0_f32, tint(BLUE, 0.4))).corner_radius(10).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let mut on = draft.gemini.is_some();
+                ui.horizontal(|ui| {
+                    if ui.checkbox(&mut on, RichText::new("Gemini workers").strong().size(14.0)).changed() {
+                        draft.gemini = on.then(GeminiWorkers::default);
+                        draft.preset = Preset::Custom;
+                    }
+                    if let Some(g) = draft.gemini.as_mut() {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let mut m = g.model.clone().unwrap_or_default();
+                            if text_input(ui, &mut m, "e.g. gemini-4-neon-high", 200.0).on_hover_text("Any model id `agy models` lists.").changed() {
+                                g.model = Some(m.trim().to_string()).filter(|m| !m.is_empty());
+                            }
+                            ui.label(faint("model"));
+                        });
+                    }
+                });
+                ui.label(muted("The main model plans and checks; it hands tasks to Gemini agents (Antigravity CLI) with a delegate_gemini tool. Each worker shows as its own run under this one, never gets more access than this run, and stops when it stops.").size(12.0));
+                if draft.gemini.is_some() {
+                    ui.add_space(4.0);
+                    gemini_sign_in(ui);
+                }
+            });
+            ui.add_space(14.0);
+
             // Subagents
             ui.horizontal(|ui| {
                 ui.label(faint("SUBAGENTS"));
@@ -304,9 +393,12 @@ pub fn dialog(ctx: &egui::Context, project: &str, draft: &mut AgentSetup) -> Dia
                     for (i, a) in draft.subagents.iter_mut().enumerate() {
                         changed |= ui.checkbox(&mut a.enabled, "").changed();
                         ui.vertical(|ui| {
+                            // A fixed column: without it the grid gives the
+                            // description a sliver and it wraps a word a line.
+                            ui.set_width(360.0);
                             ui.label(RichText::new(&a.name).strong().color(if a.enabled { FG } else { MUTED }));
                             if !a.description.is_empty() {
-                                ui.label(faint(crate::util::truncate(&a.description, 70)));
+                                ui.add(egui::Label::new(faint(&a.description)).truncate()).on_hover_text(&a.description);
                             }
                         });
                         let src_color = match a.source {
@@ -457,7 +549,7 @@ mod tests {
         let t = run(|ctx| {
             dialog(ctx, "budgetr", &mut draft);
         });
-        for want in ["Agent setup", "Balanced", "Advisor model", "reviewer", "sql-writer", ".claude/agents", "Use for this run"] {
+        for want in ["Agent setup", "Balanced", "Fable + Gemini", "Advisor model", "Gemini workers", "reviewer", "sql-writer", ".claude/agents", "Use for this run"] {
             assert!(t.contains(want), "dialog is missing {want:?}:\n{t}");
         }
         let mut s = AgentSetup::default();

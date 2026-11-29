@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8"><title>Runs</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.filters { display: flex; gap: 8px; align-items: center; margin-bottom: 18px; }
+.fsearch { display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 6px 12px; color: var(--faint); width: 340px; font-size: 13px; }
+.fchip { padding: 5px 11px; border-radius: 99px; border: 1px solid var(--border-2); font-size: 12.5px; color: var(--fg-2); }
+.fchip.on { background: var(--surface-3); color: var(--fg); border-color: transparent; }
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.colh { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; font-weight: 500; }
+.colh em { font: 500 11px var(--mono); font-style: normal; color: var(--faint); }
+.lane { display: grid; gap: 8px; }
+.rc { padding: 12px 13px; display: grid; gap: 8px; }
+.rc .t { font-size: 13.5px; line-height: 1.35; }
+.rc .m { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--faint); flex-wrap: wrap; }
+.av { width: 16px; height: 16px; border-radius: 4px; display: inline-grid; place-items: center; font: 600 9px var(--sans); color: #0d0f12; }
+.rc.need { border-color: rgba(176,140,255,.35); }
+.rc .acts { display: flex; gap: 6px; }
+</style>
+<div class="app">
+  <aside data-rail="runs"></aside>
+  <main class="main">
+    <div class="top"><div><h1>Runs</h1><div class="crumb">Every agent run across your projects · $0.78 today · 20 this week</div></div><div class="actions"><span class="btn primary"><i data-i="plus" data-s="14"></i>New run</span></div></div>
+    <div class="body">
+      <div class="filters"><div class="fsearch"><i data-i="search" data-s="14"></i>Search prompts, projects, branches</div><span class="fchip on">All projects</span><span class="fchip">Claude</span><span class="fchip">Gemini</span><span class="fchip">Noon</span><span class="fchip">From terminal</span><span class="fchip" style="margin-left:auto"><i data-i="clock" data-s="12"></i> This week</span></div>
+      <div class="board">
+        <div><div class="colh"><span class="dot" style="color:var(--plan)"></span>Waiting on you<em>2</em></div><div class="lane">
+          <div class="card rc need"><div class="t">Add Gemini sign-in with the Google AI subscription</div><div class="m"><span class="av" style="background:#7aa2ff">P</span>projects · plan ready</div><div class="acts"><span class="btn primary sm">Approve</span><span class="btn sm">Read plan</span></div></div>
+          <div class="card rc need" style="border-color:rgba(229,165,75,.35)"><div class="t">Create an up-to-date README</div><div class="m"><span class="av" style="background:#e5a54b">M</span>mitd · hit $2.00 limit</div><div class="acts"><span class="btn sm">Add $1 and finish</span></div></div>
+        </div></div>
+        <div><div class="colh"><span class="dot pulse" style="color:var(--warn)"></span>Working<em>3</em></div><div class="lane">
+          <div class="card rc"><div class="t">Renders of every page for the UI</div><div class="progress"><i style="width:72%"></i></div><div class="m"><span class="av" style="background:#7aa2ff">P</span>projects · 11m · rendering screens</div></div>
+          <div class="card rc"><div class="t">Create an up-to-date readme</div><div class="progress"><i style="width:40%"></i></div><div class="m"><span class="av" style="background:#e5a54b">M</span>mitd · 6m · editing README.md</div></div>
+          <div class="card rc"><div class="t">Campaign clipping from the contentrewards brief</div><div class="progress"><i style="width:88%"></i></div><div class="m"><span class="av" style="background:#e58fd3">V</span>vod-clipper · 21h · running tests</div></div>
+        </div></div>
+        <div><div class="colh"><span class="dot" style="color:var(--ok)"></span>Done, not reviewed<em>4</em></div><div class="lane">
+          <div class="card rc"><div class="t">Make the UI feel less blocky</div><div class="m"><span class="av" style="background:#7aa2ff">P</span>projects · Gemini · <span class="add">+86</span> <span class="del">−31</span></div></div>
+          <div class="card rc"><div class="t">Friendly profile names in batch URLs</div><div class="m"><span class="av" style="background:#b08cff">G</span>galleries · <span class="add">+18</span> <span class="del">−4</span></div></div>
+          <div class="card rc"><div class="t">Clean up worktrees and unneeded folders</div><div class="m"><span class="av" style="background:#9fd36a">B</span>budgetr · 10 steps · <span class="del">−3 folders</span></div></div>
+          <div class="card rc"><div class="t">Have a Gemini worker add a line to the README</div><div class="m"><span class="av" style="background:#e5a54b">M</span>mitd · $0.78 · <span class="add">+1</span></div></div>
+        </div></div>
+        <div><div class="colh"><span class="dot" style="color:var(--faint)"></span>Earlier<em>81</em></div><div class="lane">
+          <div class="card rc" style="opacity:.8"><div class="t">Continue building this</div><div class="m"><span class="av" style="background:#f0707a">H</span>hl-frontend · 743 steps · 2d</div></div>
+          <div class="card rc" style="opacity:.8"><div class="t">Figma design files for every screen</div><div class="m"><span class="av" style="background:#b08cff">G</span>galleries · 124 steps · 2d</div></div>
+          <div class="card rc" style="opacity:.8"><div class="t">Text for the Mira Han example</div><div class="m"><span class="av" style="background:#9fd36a">O</span>openrouter-character-video · 2d</div></div>
+          <div class="card rc" style="opacity:.8"><div class="t">Double-tap to like and pinch to zoom</div><div class="m"><span class="av" style="background:#b08cff">G</span>galleries · 604 steps · 3d</div></div>
+          <span class="btn ghost sm" style="justify-self:start">Show all 81</span>
+        </div></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

@@ -26,6 +26,11 @@ mod ui;
 mod util;
 
 fn main() -> eframe::Result<()> {
+    // Started by Claude Code as an orchestrator run's MCP server: no window.
+    if std::env::args().nth(1).as_deref() == Some(orch::bridge::SUBCOMMAND) {
+        orch::bridge::mcp_main();
+        return Ok(());
+    }
     let migrated = config::migrate_legacy();
     // Resolve the login-shell PATH up front, off the first frame.
     std::thread::spawn(|| {
@@ -39,6 +44,7 @@ fn main() -> eframe::Result<()> {
         }
         sidecars::autostart();
     });
+    std::thread::spawn(orch::bridge::serve);
 
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()

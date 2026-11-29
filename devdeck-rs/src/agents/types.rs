@@ -300,6 +300,10 @@ pub struct RunExt {
     /// The Noon task this session is, when Noon launched it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noon: Option<NoonRef>,
+    /// The orchestrator run that handed this run its task (a Gemini worker
+    /// started through `delegate_gemini`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_run: Option<String>,
 }
 
 /// What Noon says about a task it launched. DevDeck shows it and never acts
@@ -388,6 +392,8 @@ pub struct SessionSummary {
     pub setup: Option<String>,
     /// Set for a task Noon launched.
     pub noon: Option<NoonRef>,
+    /// The orchestrator run this one works for.
+    pub parent_run: Option<String>,
 }
 
 impl SessionSummary {
@@ -414,6 +420,7 @@ impl SessionSummary {
             error: s.error.as_ref().map(|e| crate::util::truncate(e, 300)),
             setup: s.ext.agent_setup.as_ref().map(|x| x.summary()),
             noon: s.ext.noon.clone(),
+            parent_run: s.ext.parent_run.clone(),
         }
     }
 }

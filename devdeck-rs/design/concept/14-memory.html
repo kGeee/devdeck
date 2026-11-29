@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><title>Memory</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.health { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+.pipe { display: flex; align-items: center; gap: 6px; flex: 1; }
+.seg { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--fg-2); white-space: nowrap; }
+.bar { flex: 1; height: 2px; background: var(--border-2); min-width: 18px; }
+.bar.bad { background: repeating-linear-gradient(90deg, var(--danger) 0 4px, transparent 4px 8px); }
+.ask { display: flex; align-items: center; gap: 12px; padding: 14px 18px; font-size: 16px; color: var(--faint); }
+.cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 22px; }
+.ent { padding: 12px 16px; display: grid; gap: 5px; }
+.ent + .ent { border-top: 1px solid var(--border); }
+.ent .t { font-size: 13.5px; line-height: 1.45; }
+.ent .m { font-size: 11.5px; color: var(--faint); display: flex; gap: 8px; align-items: center; }
+.tagx { font-size: 11px; padding: 0 7px; border-radius: 99px; background: var(--surface-3); color: var(--fg-2); }
+.fu { padding: 11px 16px; display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: start; }
+.fu + .fu { border-top: 1px solid var(--border); }
+.fu .cb { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--border-2); margin-top: 2px; }
+.nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.nums div { padding: 12px 14px; }
+.nums b { font-size: 22px; font-weight: 600; letter-spacing: -.02em; display: block; }
+.nums span { font-size: 12px; color: var(--muted); }
+</style>
+<div class="app">
+  <aside data-rail="memory"></aside>
+  <main class="main">
+    <div class="top"><div><h1>Memory</h1><div class="crumb">What your agents learned, shared across every project and session</div></div><div class="actions"><span class="btn ghost"><i data-i="external" data-s="14"></i>Explorer</span></div></div>
+    <div class="body">
+      <div class="card health">
+        <span class="chip warn"><span class="dot"></span>Partly running</span>
+        <div class="pipe">
+          <span class="seg"><span class="dot" style="color:var(--ok)"></span>Capture</span><span class="bar"></span>
+          <span class="seg"><span class="dot" style="color:var(--warn)"></span>Spool · 5 stuck</span><span class="bar"></span>
+          <span class="seg"><span class="dot" style="color:var(--ok)"></span>Summarise</span><span class="bar"></span>
+          <span class="seg"><span class="dot" style="color:var(--ok)"></span>Database · 336ms</span><span class="bar bad"></span>
+          <span class="seg"><span class="dot" style="color:var(--danger)"></span>Workers</span><span class="bar bad"></span>
+          <span class="seg"><span class="dot" style="color:var(--danger)"></span>Explorer</span>
+        </div>
+        <span class="btn sm">Start the 2 stopped services</span>
+      </div>
+
+      <div class="cols">
+        <div>
+          <div class="card ask"><i data-i="search" data-s="18"></i>Ask what agents learned… <span class="faint" style="font-size:13px">“why did we drop the missions design?”</span><span style="margin-left:auto" class="chip">All projects</span></div>
+          <div class="nums"><div class="card"><b>823</b><span>things learned</span></div><div class="card"><b>8</b><span>in the last day</span></div><div class="card"><b>37</b><span>projects covered</span></div></div>
+          <div class="card" style="margin-top:14px">
+            <div class="card-h"><h3>Learned recently</h3><span class="more">All</span></div>
+            <div class="ent"><div class="t">Gemini workers now run through the Antigravity CLI. The older Gemini CLI adapter is kept only until agy is checked.</div><div class="m"><span class="tagx">devdeck</span>Claude Opus · 10 min ago</div></div>
+            <div class="ent"><div class="t">53 separate Figma-ready SVG screens were merged into one file, because Figma imports one SVG per frame.</div><div class="m"><span class="tagx">batches</span>Claude Opus · 32 min ago</div></div>
+            <div class="ent"><div class="t">Campaign clipping: brief parsing and caption compliance live in one module, so a brief change re-checks old clips.</div><div class="m"><span class="tagx">vod-clipper</span>Claude Opus · 20h ago</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Left to do</h3><span class="more">82 open</span></div>
+          <div style="height:6px"></div>
+          <div class="fu"><span class="cb"></span><div><div style="font-size:13.5px">Check the agy adapter parses real Antigravity output</div><div class="faint" style="font-size:11.5px">devdeck · 9m ago</div></div><span class="btn sm"><i data-i="play" data-s="11"></i>Run</span></div>
+          <div class="fu"><span class="cb"></span><div><div style="font-size:13.5px">Test Fable + Gemini end-to-end from the DevDeck UI</div><div class="faint" style="font-size:11.5px">devdeck · 9m ago</div></div><span class="btn sm"><i data-i="play" data-s="11"></i>Run</span></div>
+          <div class="fu"><span class="cb"></span><div><div style="font-size:13.5px">Remove the old Gemini CLI adapter once agy works</div><div class="faint" style="font-size:11.5px">devdeck · 9m ago</div></div><span class="btn sm"><i data-i="play" data-s="11"></i>Run</span></div>
+          <div class="fu"><span class="cb"></span><div><div style="font-size:13.5px">Fix font fallback stacks in fog.py for Figma</div><div class="faint" style="font-size:11.5px">batches · 30m ago</div></div><span class="btn sm"><i data-i="play" data-s="11"></i>Run</span></div>
+          <div class="fu"><span class="cb"></span><div><div style="font-size:13.5px">Test ⌘K and ⌘1–7 navigation in the app</div><div class="faint" style="font-size:11.5px">devdeck · 10d ago</div></div><span class="btn sm"><i data-i="play" data-s="11"></i>Run</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

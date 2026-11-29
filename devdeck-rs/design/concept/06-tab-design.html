@@ -1,0 +1,71 @@
+<!doctype html><meta charset="utf-8"><title>Code map</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; flex: 1; min-height: 0; }
+.mapwrap { padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bar { display: flex; gap: 10px; align-items: center; }
+.q { flex: 1; display: flex; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 7px 12px; color: var(--fg-2); font-size: 13px; }
+.map { flex: 1; position: relative; border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); }
+.cell { position: absolute; border: 2px solid var(--bg); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.cell b { font: 500 12.5px var(--mono); color: #0d0f12; }
+.cell span { font-size: 11px; color: rgba(13,15,18,.7); }
+.cell.dim { border-color: var(--surface); }
+.cell.dim b { color: var(--fg-2); } .cell.dim span { color: var(--faint); }
+.cell.hit { outline: 2px solid var(--fg); outline-offset: -2px; z-index: 2; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.side { border-left: 1px solid var(--border); padding: 18px; display: grid; gap: 16px; align-content: start; }
+.side h4 { margin: 0 0 8px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+.ans { font-size: 13.5px; line-height: 1.6; color: var(--fg-2); }
+.fl { display: grid; gap: 6px; }
+.fl div { display: flex; justify-content: space-between; font: 12px var(--mono); color: var(--fg-2); }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stats div { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; }
+.stats b { display: block; font-size: 16px; font-weight: 600; }
+.stats span { font-size: 11.5px; color: var(--faint); }
+</style>
+<div class="app">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main">
+    <div data-ptop="map"></div>
+    <div class="split">
+      <div class="mapwrap">
+        <div class="bar"><div class="q"><i data-i="search" data-s="14"></i>where is the commit flow?</div><span class="btn sm">Folders</span><span class="btn ghost sm">Files</span></div>
+        <div class="map" id="map"></div>
+        <div class="legend"><span><i style="background:#7aa2ff"></i>UI components</span><span><i style="background:#4cc38a"></i>Library</span><span><i style="background:#e5a54b"></i>Rust app</span><span><i style="background:#b08cff"></i>API routes</span><span><i style="background:#8b94a3"></i>Scripts, config</span><span class="faint" style="margin-left:auto">Area is lines of code. Matches for your search are outlined.</span></div>
+      </div>
+      <div class="side">
+        <div><h4>Answer</h4><div class="ans">Commits start in <span class="mono">src/ui/changes.rs</span>, which calls <span class="mono">git::commit</span> in <span class="mono">src/git.rs</span>. The web app does the same through <span class="mono">app/api/git/commit</span>.</div></div>
+        <div><h4>Files involved</h4><div class="fl"><div><span>src/ui/changes.rs</span><span class="faint">724 lines</span></div><div><span>src/git.rs</span><span class="faint">512 lines</span></div><div><span>app/api/git/commit/route.ts</span><span class="faint">88 lines</span></div></div></div>
+        <div><h4>This project</h4><div class="stats"><div><b>189</b><span>files</span></div><div><b>35k</b><span>lines</span></div><div><b>7</b><span>unused files</span></div><div><b>0</b><span>import cycles</span></div></div></div>
+        <span class="btn" style="justify-self:start"><i data-i="sparkles" data-s="14"></i>Ask a follow-up</span>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>
+<script>
+// A hand-laid treemap (x, y, w, h in %) of the project's folders.
+const C = { ui: "#7aa2ff", lib: "#4cc38a", rs: "#e5a54b", api: "#b08cff", misc: "#8b94a3" };
+const cells = [
+  ["devdeck-rs/src/ui", "14.2k lines", 0, 0, 38, 58, "rs", "hit"],
+  ["devdeck-rs/src/agents", "6.1k", 38, 0, 22, 34, "rs"],
+  ["devdeck-rs/src/git.rs", "512", 38, 34, 22, 24, "rs", "hit"],
+  ["components/agents", "3.4k", 60, 0, 22, 30, "ui"],
+  ["components/panes", "2.2k", 82, 0, 18, 30, "ui"],
+  ["components/memory", "1.1k", 60, 30, 16, 28, "ui"],
+  ["app/api/git", "640", 76, 30, 12, 28, "api", "hit"],
+  ["app/api/agents", "720", 88, 30, 12, 28, "api"],
+  ["lib/agents", "2.6k", 0, 58, 22, 42, "lib"],
+  ["lib/os", "2.4k", 22, 58, 20, 42, "lib"],
+  ["lib/agentlog", "1.3k", 42, 58, 16, 42, "lib"],
+  ["lib/design", "900", 58, 58, 13, 24, "lib"],
+  ["packs", "1.8k", 71, 58, 15, 42, "misc"],
+  ["scripts", "420", 86, 58, 14, 20, "misc"],
+  ["app (pages)", "800", 58, 82, 13, 18, "api"],
+  ["config", "200", 86, 78, 14, 22, "misc"],
+];
+document.getElementById("map").innerHTML = cells.map(([n, l, x, y, w, h, k, hit]) =>
+  `<div class="cell ${hit ? "hit" : "dim"}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;background:${hit ? C[k] : `color-mix(in srgb, ${C[k]} 20%, #14171c)`}"><b>${n}</b><span>${l}</span></div>`).join("");
+</script>

@@ -8,12 +8,15 @@ mod changes;
 mod design_pane;
 mod forcegraph;
 mod git_panes;
+mod home;
+mod kit;
 mod logview;
 mod markdown;
 mod memory;
 mod overview;
 mod scripts;
 mod shots;
+mod story;
 mod theme;
 mod widgets;
 
@@ -46,15 +49,16 @@ pub enum Tab {
 const TABS: [(Tab, &str); 7] = [
     (Tab::Overview, "Overview"),
     (Tab::Changes, "Changes"),
-    (Tab::Branches, "Branches"),
-    (Tab::Prs, "Pull Requests"),
+    (Tab::Branches, "History"),
+    (Tab::Prs, "Pull requests"),
     (Tab::Scripts, "Scripts"),
-    (Tab::Design, "Design"),
+    (Tab::Design, "Code map"),
     (Tab::Agents, "Agents"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum HubView {
+    Home,
     Workspace,
     Runs,
     Graph,
@@ -124,6 +128,9 @@ pub struct Signals {
     pub open_session: Option<(String, String)>,
     /// (project, worktree id): open the Changes tab on that worktree.
     pub open_worktree: Option<(String, String)>,
+    /// (repo slug or project name, prompt): open that project's Agents tab
+    /// with the prompt filled in, ready to run.
+    pub draft_run: Option<(String, String)>,
 }
 
 impl Signals {
@@ -204,6 +211,9 @@ pub struct App {
     shots: Option<shots::Shots>,
     /// The ⌘K switcher, while it is open.
     palette: Option<Palette>,
+    home: home::HomeState,
+    /// The rail's "Add a folder" field is showing.
+    add_open: bool,
 }
 
 /// Jump anywhere by typing: a project, a hub view, a tab of this project.
@@ -218,6 +228,11 @@ enum Jump {
     Project(String),
     View(HubView),
     Tab(Tab),
+}
+
+fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
 
 /// Whether every character of `needle` appears in `hay`, in order.
@@ -238,7 +253,8 @@ fn hub_stats(projects: Vec<(String, String)>) -> HubStats {
     let runs = agents.history(None);
     let s = crate::agents::inbox::stats(&runs, crate::util::now_ms(), crate::agents::inbox::today_start());
     let overlaps = crate::agents::graph::build(&agents.all_for_graph(), &projects).overlaps.len();
-    HubStats { needs_you: s.needs_you, spent_today: s.spent_today, overlaps }
+    // Rounding can leave -0.0 when credits net out; never show "$-0.00".
+    HubStats { needs_you: s.needs_you, spent_today: if s.spent_today.abs() < 0.005 { 0.0 } else { s.spent_today }, overlaps }
 }
 
 impl App {
@@ -255,7 +271,7 @@ impl App {
             alert: Loader::new(),
             selected: None,
             tab: Tab::Overview,
-            view: HubView::Workspace,
+            view: HubView::Home,
             state: None,
             dock_open: false,
             dock_log: Default::default(),
@@ -277,6 +293,8 @@ impl App {
             hub: Loader::new(),
             shots: shots::Shots::from_env(),
             palette: None,
+            home: Default::default(),
+            add_open: false,
         };
         if let Some(m) = migrated {
             app.toasts.push(Toast { text: m, error: false, at: Instant::now() });
@@ -338,7 +356,7 @@ impl App {
                 items.push((label.to_string(), ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7"][i], Jump::Tab(*t)));
             }
         }
-        for (v, label) in [(HubView::Runs, "Runs"), (HubView::Graph, "Graph"), (HubView::Memory, "Memory")] {
+        for (v, label) in [(HubView::Home, "Home"), (HubView::Runs, "Runs"), (HubView::Graph, "Activity"), (HubView::Memory, "Memory")] {
             items.push((label.to_string(), "view", Jump::View(v)));
         }
         for p in self.projects.get().unwrap_or_default() {
@@ -439,6 +457,7 @@ impl App {
             chosen.or(runs.first()).map(|s| s.id.clone())
         };
         match screen {
+            Screen::Home => self.view = HubView::Home,
             Screen::Tab(t) => {
                 self.view = HubView::Workspace;
                 self.tab = t;
@@ -447,6 +466,9 @@ impl App {
                 self.view = HubView::Workspace;
                 self.tab = Tab::Agents;
                 let id = newest(self.selected.as_deref());
+                if let Some(st) = self.state.as_mut() {
+                    st.agents.shot_clear();
+                }
                 if let (Some(st), Some(id)) = (self.state.as_mut(), id) {
                     st.agents.open(&id);
                 }
@@ -460,6 +482,18 @@ impl App {
             }
             Screen::Graph => self.view = HubView::Graph,
             Screen::Memory => self.view = HubView::Memory,
+            Screen::AgentsSetup | Screen::AgentsSetupDialog => {
+                self.view = HubView::Workspace;
+                self.tab = Tab::Agents;
+                if let Some(st) = self.state.as_mut() {
+                    st.agents.shot_setup(screen == Screen::AgentsSetupDialog);
+                }
+            }
+            Screen::Palette => {
+                self.view = HubView::Workspace;
+                self.tab = Tab::Overview;
+                self.palette = Some(Palette::default());
+            }
         }
     }
 
@@ -491,80 +525,63 @@ impl App {
     /* ── Rail ──────────────────────────────────────────────────────────── */
 
     fn rail(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-            ui.painter().rect_filled(r, CornerRadius::same(6), tint(ACCENT, 0.15));
-            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "D", egui::FontId::proportional(13.0), ACCENT);
-            ui.label(RichText::new("DevDeck").strong().size(14.0));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(RichText::new("⚙").color(MUTED)).frame(false)).on_hover_text("Settings").clicked() {
-                    self.settings_open = !self.settings_open;
-                }
-            });
-        });
-        ui.add_space(8.0);
-
         let live = crate::agents::agents().live_count();
         let failing = self.alert.with(|a| a.map(|a| a.is_some()).unwrap_or(false));
         let refs: Vec<(String, String)> = self.projects.with(|ps| ps.map(|ps| ps.iter().map(|p| (p.name.clone(), p.path.clone())).collect()).unwrap_or_default());
         self.hub.ensure(Duration::from_secs(if live > 0 { 5 } else { 15 }), move || hub_stats(refs));
         let hub = self.hub.get().unwrap_or_default();
-        if hub.needs_you > 0 {
-            let (resp, _) = row(ui, false, |ui| {
+
+        // Footer first, so the project list can take whatever height is left.
+        egui::TopBottomPanel::bottom("rail-foot")
+            .frame(egui::Frame::new().inner_margin(Margin::symmetric(4, 10)))
+            .show_separator_line(true)
+            .show_inside(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Needs you").color(FG));
+                    ui.label(RichText::new("Spent today").size(12.0).color(MUTED));
+                    ui.label(RichText::new(format!("${:.2}", hub.spent_today)).size(12.0).strong().color(FG));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        badge(ui, &hub.needs_you.to_string(), VIOLET);
+                        let gear = egui::Button::new(kit::icon(kit::ph::SLIDERS_HORIZONTAL, 16.0, if self.settings_open { FG } else { MUTED })).frame(false);
+                        if ui.add(gear).on_hover_text("Settings").clicked() {
+                            self.settings_open = !self.settings_open;
+                        }
                     });
                 });
             });
-            if resp.on_hover_text("Plans to approve, interrupted runs to resume, runs that hit their budget").clicked() {
-                self.view = HubView::Runs;
-                self.runs.show_needs();
-            }
-        }
-        for (v, label) in [(HubView::Workspace, "Projects"), (HubView::Runs, "Runs"), (HubView::Graph, "Graph"), (HubView::Memory, "Memory")] {
-            let (resp, _) = row(ui, self.view == v, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(label).color(if self.view == v { FG } else { MUTED }));
-                    if v == HubView::Runs && live > 0 {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            badge(ui, &format!("{live} live"), AMBER);
-                        });
-                    }
-                    if v == HubView::Graph && hub.overlaps > 0 {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            badge(ui, &format!("{} overlap{}", hub.overlaps, if hub.overlaps == 1 { "" } else { "s" }), RED);
-                        });
-                    }
-                    if v == HubView::Memory && failing {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            badge(ui, "not saving", RED);
-                        });
-                    }
-                });
-            });
-            if resp.clicked() {
-                self.view = v;
-            }
-        }
 
-        if hub.spent_today > 0.0 {
-            ui.horizontal(|ui| {
-                ui.add_space(8.0);
-                ui.label(faint("Agent spend today"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(format!("${:.2}", hub.spent_today)).monospace().size(11.5).color(FG));
-                });
-            });
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            ui.add_space(6.0);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
+            ui.painter().rect_filled(r, CornerRadius::same(8), PRIMARY);
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "D", egui::FontId::proportional(13.0), PRIMARY_INK);
+            ui.add_space(4.0);
+            ui.label(RichText::new("DevDeck").strong().size(14.5).color(FG));
+        });
+        ui.add_space(12.0);
+        if kit::search_field(ui).clicked() {
+            self.palette = Some(Palette::default());
         }
+        ui.add_space(12.0);
 
-        ui.add_space(8.0);
-        horizontal_rule(ui);
-        ui.add_space(6.0);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let needs = (hub.needs_you > 0).then(|| (hub.needs_you.to_string(), PRIMARY, PRIMARY_INK));
+        if kit::nav_item(ui, kit::ph::HOUSE, "Home", self.view == HubView::Home, needs).clicked() {
+            self.view = HubView::Home;
+        }
+        let live_pill = (live > 0).then(|| (format!("{live} live"), tint(AMBER, 0.16), AMBER));
+        if kit::nav_item(ui, kit::ph::PULSE, "Runs", self.view == HubView::Runs, live_pill).clicked() {
+            self.view = HubView::Runs;
+        }
+        let overlaps = (hub.overlaps > 0).then(|| (format!("{} overlap{}", hub.overlaps, if hub.overlaps == 1 { "" } else { "s" }), tint(RED, 0.16), RED));
+        if kit::nav_item(ui, kit::ph::SHARE_NETWORK, "Activity", self.view == HubView::Graph, overlaps).clicked() {
+            self.view = HubView::Graph;
+        }
+        let down = failing.then(|| ("down".to_string(), tint(RED, 0.16), RED));
+        if kit::nav_item(ui, kit::ph::DATABASE, "Memory", self.view == HubView::Memory, down).clicked() {
+            self.view = HubView::Memory;
+        }
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.add_space(14.0);
 
         if self.settings_open {
             card(ui, |ui| {
@@ -594,27 +611,25 @@ impl App {
         }
 
         ui.horizontal(|ui| {
-            section_label(ui, "Projects");
+            ui.add_space(10.0);
+            ui.label(RichText::new("PROJECTS").size(11.0).color(MUTED_2));
             let running = manager().running_servers();
             if running > 0 {
-                ui.label(RichText::new(format!("{running} running")).size(10.5).color(ACCENT));
+                ui.label(RichText::new(format!("{running} serving")).size(11.0).color(ACCENT));
             }
         });
-        let w = ui.available_width();
-        text_input(ui, &mut self.rail_filter, "Filter…", w);
-        ui.add_space(4.0);
-
         let projects = self.projects.get().unwrap_or_default();
         let summaries = self.summaries.get().unwrap_or_default();
         let filter = self.rail_filter.trim().to_lowercase();
         let mut clicked: Option<String> = None;
 
-        let add_h = 96.0;
+        let add_h = if self.add_open { 96.0 } else { 36.0 };
         egui::ScrollArea::vertical()
             .id_salt("rail")
             .auto_shrink([false, false])
             .max_height((ui.available_height() - add_h).max(80.0))
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
                 if projects.is_empty() {
                     ui.label(faint(if self.projects.has() { "No projects found in the scan root." } else { "Scanning…" }));
                 }
@@ -622,76 +637,81 @@ impl App {
                     let st = manager().state(&p.name);
                     let sum = summaries.get(&p.name);
                     let sel = self.view == HubView::Workspace && self.selected.as_deref() == Some(&p.name);
-                    let (resp, _) = row(ui, sel, |ui| {
-                        ui.horizontal(|ui| {
-                            dot(ui, proc_color(st.status), st.status == ProcStatus::Starting);
-                            let agents_here = self.live_by_project.get(&p.name).copied().unwrap_or(0);
-                            // One line: the name, then what is going on in it
-                            // at the right edge, the branch quietest of all.
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.spacing_mut().item_spacing.x = 6.0;
-                                if agents_here > 0 {
-                                    ui.label(RichText::new(format!("{agents_here} agent{}", if agents_here == 1 { "" } else { "s" })).size(10.5).color(AMBER));
-                                }
-                                if let Some(s) = sum {
-                                    if s.dirty > 0 {
-                                        ui.label(RichText::new(s.dirty.to_string()).monospace().size(10.5).color(AMBER)).on_hover_text("Uncommitted changes");
-                                    }
-                                    if let Some(a) = s.ahead.filter(|a| *a > 0) {
-                                        ui.label(RichText::new(format!("↑{a}")).monospace().size(10.5).color(BLUE));
-                                    }
-                                    if let Some(b) = s.behind.filter(|b| *b > 0) {
-                                        ui.label(RichText::new(format!("↓{b}")).monospace().size(10.5).color(VIOLET));
-                                    }
-                                    if s.is_repo {
-                                        let b = if s.detached { "detached".to_string() } else { s.branch.clone().unwrap_or_default() };
-                                        // The default branch is the unremarkable case; say only what differs.
-                                        if !matches!(b.as_str(), "main" | "master" | "") {
-                                            ui.label(RichText::new(crate::util::truncate(&b, 16)).monospace().size(10.5).color(MUTED_2)).on_hover_text(b);
-                                        }
-                                    }
-                                }
-                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                    ui.add(egui::Label::new(RichText::new(&p.name).color(if p.runnable || sel { FG } else { MUTED })).truncate());
-                                });
-                            });
-                        });
-                    });
+                    let agents_here = self.live_by_project.get(&p.name).copied().unwrap_or(0);
+                    // One quiet signal per project: agents working beats a
+                    // running server; uncommitted files show as a number.
+                    let status = if agents_here > 0 {
+                        Some(AMBER)
+                    } else if st.status == ProcStatus::Running {
+                        Some(ACCENT)
+                    } else if st.status == ProcStatus::Starting {
+                        Some(BLUE)
+                    } else {
+                        None
+                    };
+                    let dirty = sum.map(|s| s.dirty).unwrap_or(0);
+                    let hint = (dirty > 0).then(|| dirty.to_string());
+                    let resp = kit::project_item(ui, &p.name, sel, !p.runnable, status, hint.as_deref());
+                    let mut tip = String::new();
+                    if let Some(s) = sum.filter(|s| s.is_repo) {
+                        tip.push_str(&format!("On {}", if s.detached { "a detached HEAD".into() } else { s.branch.clone().unwrap_or_default() }));
+                        if dirty > 0 {
+                            tip.push_str(&format!(" · {dirty} uncommitted"));
+                        }
+                        if let Some(a) = s.ahead.filter(|a| *a > 0) {
+                            tip.push_str(&format!(" · {a} to push"));
+                        }
+                        if let Some(b) = s.behind.filter(|b| *b > 0) {
+                            tip.push_str(&format!(" · {b} to pull"));
+                        }
+                    }
+                    if agents_here > 0 {
+                        tip.push_str(&format!("{}{agents_here} agent{} working", if tip.is_empty() { "" } else { " · " }, if agents_here == 1 { "" } else { "s" }));
+                    }
+                    let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip) };
                     if resp.clicked() {
                         clicked = Some(p.name.clone());
                     }
                 }
+                let add = egui::Button::new(RichText::new(format!("{}   Add a folder", kit::ph::PLUS)).size(13.0).color(MUTED)).frame(false);
+                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(8.0);
+                    if ui.add(add).clicked() {
+                        self.add_open = !self.add_open;
+                    }
+                });
             });
         if let Some(n) = clicked {
             self.select(&n);
         }
 
-        ui.add_space(6.0);
-        horizontal_rule(ui);
-        ui.add_space(6.0);
-        section_label(ui, "Add a folder");
-        ui.horizontal(|ui| {
-            let w = ui.available_width() - 56.0;
-            let r = text_input(ui, &mut self.add_path, "~/path/to/project", w);
-            let submit = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (button(ui, "Add", Variant::Default, !self.add_job.running() && !self.add_path.trim().is_empty()).clicked() || submit)
-                && !self.add_path.trim().is_empty()
-            {
-                let input = self.add_path.clone();
-                self.add_job.run(move || {
-                    let resolved = crate::config::add_manual_path(&input)?;
-                    let added = scan::scan_projects().into_iter().find(|p| p.path == resolved);
-                    match added {
-                        Some(p) => Ok(p.name),
-                        None => Err("Path was saved but a project there collides with an existing name".into()),
-                    }
-                });
-            }
-        });
+        if self.add_open {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let w = ui.available_width() - 56.0;
+                let r = text_input(ui, &mut self.add_path, "~/path/to/project", w);
+                let submit = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (button(ui, "Add", Variant::Default, !self.add_job.running() && !self.add_path.trim().is_empty()).clicked() || submit)
+                    && !self.add_path.trim().is_empty()
+                {
+                    let input = self.add_path.clone();
+                    self.add_job.run(move || {
+                        let resolved = crate::config::add_manual_path(&input)?;
+                        let added = scan::scan_projects().into_iter().find(|p| p.path == resolved);
+                        match added {
+                            Some(p) => Ok(p.name),
+                            None => Err("Path was saved but a project there collides with an existing name".into()),
+                        }
+                    });
+                }
+            });
+        }
         match self.add_job.take() {
             Some(Outcome::Ok(name)) => {
                 self.add_path.clear();
                 self.add_error = None;
+                self.add_open = false;
                 self.projects.force(scan::scan_projects);
                 self.summaries.invalidate();
                 self.select(&name);
@@ -709,56 +729,106 @@ impl App {
     fn header(&mut self, ui: &mut egui::Ui, p: &ProjectInfo) {
         let st = manager().state(&p.name);
         let now = crate::util::now_ms();
-        ui.add_space(10.0);
+        let branch = self.summaries.with(|s| s.and_then(|s| s.get(&p.name)).and_then(|s| if s.detached { Some("detached".to_string()) } else { s.branch.clone() }));
+        let port = st.detected_port.or(p.port_override).or(p.declared_port);
+        let running = matches!(st.status, ProcStatus::Running | ProcStatus::Starting) && st.pid.is_some();
+        let mut menu_logs = false;
+        let mut menu_finder = false;
+        let mut menu_port = false;
+        let mut menu_remove = false;
+
+        ui.add_space(18.0);
         ui.horizontal(|ui| {
-            ui.add_space(6.0);
-            ui.label(RichText::new(&p.name).size(18.0).strong());
-            if let Some(f) = &p.framework {
-                badge(ui, f, VIOLET);
-            }
-            if let Some(pm) = p.package_manager {
-                badge(ui, pm.bin(), MUTED);
-            }
-            if p.manual {
-                badge(ui, "manual", BLUE);
-            }
-            ui.add_space(6.0);
-            dot(ui, proc_color(st.status), st.status == ProcStatus::Starting);
-            ui.label(RichText::new(st.status.label()).color(proc_color(st.status)));
-            if st.status == ProcStatus::Running || st.status == ProcStatus::Starting {
-                ui.label(faint(format_uptime(st.started_at, now)));
-                ui.ctx().request_repaint_after(Duration::from_secs(1));
-            }
-            if let Some(pid) = st.pid {
-                ui.label(faint(format!("pid {pid}")));
-            }
+            ui.spacing_mut().item_spacing.x = 12.0;
+            kit::avatar(ui, &p.name, 36.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.label(RichText::new(&p.name).size(18.0).strong().color(FG));
+                    if let Some(b) = &branch {
+                        kit::tag(ui, &format!("{}  {}", kit::ph::GIT_BRANCH, crate::util::truncate(b, 28))).on_hover_text(b);
+                    }
+                    if let Some(f) = &p.framework {
+                        kit::tag(ui, f);
+                    }
+                    if p.manual {
+                        kit::tag(ui, "added by hand");
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(mono(crate::util::tilde(&p.path)).size(11.5).color(MUTED_2));
+                    if let Some(sc) = &p.dev_script {
+                        ui.label(faint("·"));
+                        ui.label(mono(format!("{} run {sc}", p.pm())).size(11.5).color(MUTED_2));
+                    }
+                    if self.port_editing {
+                        ui.label(faint("·  port"));
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.port_input).desired_width(60.0).hint_text("auto"));
+                        r.request_focus();
+                        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if small_button(ui, "Save").clicked() || enter {
+                            let v = self.port_input.trim();
+                            let parsed = if v.is_empty() { Ok(None) } else { v.parse::<u16>().map(Some).map_err(|_| "Port must be an integer between 1 and 65535".to_string()) };
+                            match parsed.and_then(|port| crate::config::set_port_override(&p.name, port).map(|_| port)) {
+                                Ok(_) => {
+                                    self.port_editing = false;
+                                    self.projects.force(scan::scan_projects);
+                                    self.push_toast("Port saved. It takes effect on the next start.", false);
+                                }
+                                Err(e) => self.push_toast(e, true),
+                            }
+                        }
+                        if small_button(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            self.port_editing = false;
+                        }
+                    }
+                });
+            });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(6.0);
-                if p.manual && button(ui, "Remove", Variant::Ghost, true).on_hover_text("Remove from DevDeck (files stay)").clicked() {
-                    self.remove_confirm = Confirm::ask(
-                        format!("Remove {} from DevDeck?", p.name),
-                        "Only the DevDeck entry is removed — the folder and its files stay untouched, and you can add it back any time.",
-                        "Remove",
-                        None,
-                        true,
-                    );
+                ui.spacing_mut().item_spacing.x = 8.0;
+                // Overflow: the things you need now and then.
+                let more = egui::Button::new(kit::icon(kit::ph::DOTS_THREE, 18.0, FG_2))
+                    .fill(SURFACE_2)
+                    .stroke(Stroke::new(1.0_f32, BORDER_STRONG))
+                    .corner_radius(CornerRadius::same(kit::RADIUS_SM))
+                    .min_size(egui::vec2(32.0, 30.0));
+                let resp = ui.add(more).on_hover_text("More");
+                let menu_id = ui.make_persistent_id(("project-more", &p.name));
+                if resp.clicked() {
+                    ui.memory_mut(|m| m.toggle_popup(menu_id));
                 }
-                let logs_label = if self.dock_open { "Hide logs" } else { "Logs" };
-                if button(ui, logs_label, Variant::Default, true).clicked() {
-                    self.dock_open = !self.dock_open;
-                }
-                if button(ui, "Finder", Variant::Default, true).on_hover_text("Reveal in the file browser").clicked() {
-                    let _ = crate::exec::spawn_detached(crate::exec::opener(), &[&p.path]);
-                }
-                if button(ui, "Editor", Variant::Default, true).on_hover_text("Open in VS Code (falls back to the OS opener)").clicked()
+                egui::popup_below_widget(ui, menu_id, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+                    ui.set_min_width(190.0);
+                    if ui.button(format!("{}   Reveal in Finder", kit::ph::FOLDER_OPEN)).clicked() {
+                        menu_finder = true;
+                    }
+                    let logs = if self.dock_open { "Hide server logs" } else { "Show server logs" };
+                    if ui.button(format!("{}   {logs}", kit::ph::TERMINAL_WINDOW)).clicked() {
+                        menu_logs = true;
+                    }
+                    if ui.button(format!("{}   Set the port…", kit::ph::PLUG)).clicked() {
+                        menu_port = true;
+                    }
+                    if p.manual {
+                        ui.separator();
+                        if ui.button(RichText::new(format!("{}   Remove from DevDeck", kit::ph::TRASH)).color(RED)).clicked() {
+                            menu_remove = true;
+                        }
+                    }
+                });
+                if kit::action(ui, Some(kit::ph::ARROW_SQUARE_OUT), "Open in editor", false, true).on_hover_text("Open in VS Code (falls back to the OS opener)").clicked()
                     && crate::exec::spawn_detached("code", &[&p.path]).is_err()
                 {
                     let _ = crate::exec::spawn_detached(crate::exec::opener(), &[&p.path]);
                 }
-                let running = matches!(st.status, ProcStatus::Running | ProcStatus::Starting) && st.pid.is_some();
                 if running {
-                    if button(ui, "Restart", Variant::Default, true).clicked() {
+                    if kit::action(ui, Some(kit::ph::STOP), "Stop", false, true).clicked() {
+                        manager().stop(&p.name);
+                    }
+                    if kit::action(ui, Some(kit::ph::ARROW_CLOCKWISE), "Restart", false, true).clicked() {
                         manager().stop(&p.name);
                         let p2 = p.clone();
                         bg::spawn(move || {
@@ -776,70 +846,58 @@ impl App {
                             bg::repaint();
                         });
                     }
-                    if button(ui, "■ Stop", Variant::Danger, true).clicked() {
-                        manager().stop(&p.name);
-                    }
-                } else if button(ui, "▶ Start", Variant::Primary, p.runnable).on_disabled_hover_text("No dev, start or serve script").clicked() {
+                } else if kit::action(ui, Some(kit::ph::PLAY), "Start", true, p.runnable).on_disabled_hover_text("No dev, start or serve script").clicked() {
                     self.start(p);
+                }
+                // Server state, in words.
+                ui.add_space(4.0);
+                match (st.status, port) {
+                    (ProcStatus::Running, Some(pt)) => {
+                        let url = format!("http://localhost:{pt}");
+                        if ui.link(RichText::new(format!("localhost:{pt}")).monospace().size(12.0).color(PRIMARY)).on_hover_text(&url).clicked() {
+                            crate::exec::open_url(&url);
+                        }
+                        ui.label(RichText::new(format!("Running {}", format_uptime(st.started_at, now))).size(12.5).color(FG_2));
+                        dot(ui, ACCENT, false);
+                        ui.ctx().request_repaint_after(Duration::from_secs(1));
+                    }
+                    (status, pt) => {
+                        if let Some(pt) = pt {
+                            ui.label(mono(format!(":{pt}")).size(12.0).color(MUTED_2));
+                        }
+                        let text = match status {
+                            ProcStatus::Starting => "Dev server starting",
+                            ProcStatus::Running => "Dev server running",
+                            _ if !p.runnable => "No dev server",
+                            _ => "Dev server stopped",
+                        };
+                        ui.label(RichText::new(text).size(12.5).color(MUTED));
+                        dot(ui, proc_color(status), status == ProcStatus::Starting);
+                    }
                 }
             });
         });
+        ui.add_space(14.0);
 
-        // Second line: script, port and URL.
-        ui.horizontal(|ui| {
-            ui.add_space(6.0);
-            if let Some(s) = &p.dev_script {
-                ui.label(mono(format!("{} run {s}", p.pm())).size(11.0).color(MUTED_2));
-                ui.label(faint("·"));
-            }
-            ui.label(faint(crate::util::tilde(&p.path)));
-            ui.label(faint("·"));
-            let port = st.detected_port.or(p.port_override).or(p.declared_port);
-            if self.port_editing {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.port_input).desired_width(60.0).hint_text("auto"));
-                r.request_focus();
-                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if small_button(ui, "Save").clicked() || enter {
-                    let v = self.port_input.trim();
-                    let parsed = if v.is_empty() { Ok(None) } else { v.parse::<u16>().map(Some).map_err(|_| "Port must be an integer between 1 and 65535".to_string()) };
-                    match parsed.and_then(|port| crate::config::set_port_override(&p.name, port).map(|_| port)) {
-                        Ok(_) => {
-                            self.port_editing = false;
-                            self.projects.force(scan::scan_projects);
-                            self.push_toast("Port saved — takes effect on the next start", false);
-                        }
-                        Err(e) => self.push_toast(e, true),
-                    }
-                }
-                if small_button(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    self.port_editing = false;
-                }
-            } else {
-                match port {
-                    Some(pt) => {
-                        let url = format!("http://localhost:{pt}");
-                        if st.status == ProcStatus::Running {
-                            if ui.link(RichText::new(&url).monospace().size(11.0)).clicked() {
-                                crate::exec::open_url(&url);
-                            }
-                        } else {
-                            ui.label(mono(format!(":{pt}")).size(11.0).color(MUTED));
-                        }
-                    }
-                    None => {
-                        ui.label(faint("port auto"));
-                    }
-                }
-                if p.port_override.is_some() {
-                    badge(ui, "pinned", AMBER);
-                }
-                if ui.add(egui::Button::new(RichText::new("edit port").size(10.5).color(MUTED_2)).frame(false)).clicked() {
-                    self.port_input = p.port_override.map(|p| p.to_string()).unwrap_or_default();
-                    self.port_editing = true;
-                }
-            }
-        });
-        ui.add_space(6.0);
+        if menu_finder {
+            let _ = crate::exec::spawn_detached(crate::exec::opener(), &[&p.path]);
+        }
+        if menu_logs {
+            self.dock_open = !self.dock_open;
+        }
+        if menu_port {
+            self.port_input = p.port_override.map(|p| p.to_string()).unwrap_or_default();
+            self.port_editing = true;
+        }
+        if menu_remove {
+            self.remove_confirm = Confirm::ask(
+                format!("Remove {} from DevDeck?", p.name),
+                "Only the DevDeck entry is removed. The folder and its files stay untouched, and you can add it back any time.",
+                "Remove",
+                None,
+                true,
+            );
+        }
     }
 
     fn tabs(&mut self, ui: &mut egui::Ui, p: &ProjectInfo) {
@@ -847,8 +905,7 @@ impl App {
         let prs = self.state.as_ref().and_then(|s| s.github.with(|g| g.map(|g| g.prs.len()))).unwrap_or(0);
         let agents_live = self.live_by_project.get(&p.name).copied().unwrap_or(0);
         ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.x = 24.0;
             for (t, label) in TABS {
                 let active = self.tab == t;
                 let count = match t {
@@ -857,23 +914,29 @@ impl App {
                     Tab::Agents => agents_live,
                     _ => 0,
                 };
-                let resp = ui.add(
-                    egui::Button::new(RichText::new(label).size(13.0).color(if active { FG } else { MUTED_2 }))
-                        .frame(false)
-                        .min_size(egui::vec2(0.0, 30.0)),
-                );
-                let r = resp.rect;
-                if count > 0 {
-                    let color = if t == Tab::Prs { BLUE } else { AMBER };
-                    ui.label(RichText::new(count.to_string()).monospace().size(10.5).color(color));
+                let fg = if active { FG } else { MUTED };
+                let font = egui::FontId::proportional(13.5);
+                let text = ui.painter().layout_no_wrap(label.to_string(), font, fg);
+                let pill = (count > 0).then(|| ui.painter().layout_no_wrap(count.to_string(), egui::FontId::monospace(10.5), FG_2));
+                let pill_w = pill.as_ref().map(|g| g.size().x + 12.0 + 7.0).unwrap_or(0.0);
+                let size = egui::vec2(text.size().x + pill_w, 34.0);
+                let (r, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+                let hover = ui.ctx().animate_bool(resp.id.with("h"), resp.hovered());
+                let fg = if active { FG } else { lerp_color(MUTED, FG_2, hover) };
+                let ty = r.top() + 6.0;
+                ui.painter().galley(egui::pos2(r.left(), ty), text, fg);
+                if let Some(g) = pill {
+                    let pr = egui::Rect::from_min_size(egui::pos2(r.right() - pill_w + 7.0, ty + 1.0), egui::vec2(g.size().x + 12.0, 17.0));
+                    ui.painter().rect_filled(pr, CornerRadius::same(9), SURFACE_3);
+                    ui.painter().galley(pr.center() - g.size() / 2.0, g, FG_2);
                 }
                 if active {
-                    ui.painter().hline(r.x_range().shrink(4.0), r.bottom(), Stroke::new(1.5_f32, ACCENT));
+                    let bar = egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom() - 2.0), r.right_bottom());
+                    ui.painter().rect_filled(bar, CornerRadius::same(1), PRIMARY);
                 }
-                if resp.clicked() {
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     self.tab = t;
                 }
-                ui.add_space(10.0);
             }
         });
     }
@@ -995,6 +1058,34 @@ impl App {
                 self.push_toast(format!("{project} is not in the project list"), true);
             }
         }
+        if let Some((repo, prompt)) = s.draft_run {
+            // Memory knows repos by GitHub slug ("owner/name"); projects are
+            // folder names. Match the folder name first, then each project's
+            // origin remote (one git call per project, only on this click).
+            let list: Vec<(String, String)> =
+                self.projects.with(|ps| ps.map(|ps| ps.iter().map(|p| (p.name.clone(), p.path.clone())).collect()).unwrap_or_default());
+            let tail = repo.rsplit('/').next().unwrap_or(&repo).to_string();
+            let found = list.iter().find(|(name, _)| *name == repo || *name == tail).map(|(n, _)| n.clone()).or_else(|| {
+                list.iter()
+                    .find(|(_, path)| {
+                        crate::github::resolve_slugs(std::path::Path::new(path))
+                            .push_repo
+                            .map(|s| s.eq_ignore_ascii_case(&repo))
+                            .unwrap_or(false)
+                    })
+                    .map(|(n, _)| n.clone())
+            });
+            match found {
+                Some(name) => {
+                    self.select(&name);
+                    self.tab = Tab::Agents;
+                    if let Some(st) = &mut self.state {
+                        st.agents.draft(&prompt);
+                    }
+                }
+                None => self.push_toast(format!("No project in DevDeck matches {repo}"), true),
+            }
+        }
     }
 }
 
@@ -1023,7 +1114,9 @@ impl eframe::App for App {
 
         if self.selected.is_none() {
             if let Some(first) = self.projects.with(|p| p.and_then(|p| p.first().map(|x| x.name.clone()))) {
+                let view = self.view;
                 self.select(&first);
+                self.view = view;
             }
         }
 
@@ -1031,8 +1124,8 @@ impl eframe::App for App {
         // project is resolved for the rest of the frame.
         egui::SidePanel::left("rail")
             .resizable(false)
-            .exact_width(260.0)
-            .frame(egui::Frame::new().fill(SURFACE).stroke(Stroke::new(1.0_f32, BORDER_STRONG)).inner_margin(Margin::symmetric(10, 0)))
+            .exact_width(240.0)
+            .frame(egui::Frame::new().fill(RAIL).stroke(Stroke::new(1.0_f32, BORDER)).inner_margin(Margin::symmetric(10, 0)))
             .show(ctx, |ui| self.rail(ui));
 
         let project = self.project();
@@ -1049,10 +1142,13 @@ impl eframe::App for App {
         }
 
         match self.view {
+            HubView::Home => {
+                egui::CentralPanel::default().frame(egui::Frame::new().fill(BG)).show(ctx, |ui| self.home(ui));
+            }
             HubView::Workspace => {
                 if let Some(p) = &project {
                     egui::TopBottomPanel::top("header")
-                        .frame(egui::Frame::new().fill(SURFACE).stroke(Stroke::new(1.0_f32, BORDER)))
+                        .frame(egui::Frame::new().fill(BG).stroke(Stroke::new(1.0_f32, BORDER)).inner_margin(Margin { left: 28, right: 28, top: 0, bottom: 0 }))
                         .show(ctx, |ui| {
                             self.header(ui, p);
                             self.tabs(ui, p);

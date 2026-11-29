@@ -303,7 +303,7 @@ pub fn pull_requests(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, 
                         ui.add(egui::TextEdit::singleline(&mut gp.pr_base).desired_width(140.0));
                     });
                     if status.upstream.is_none() && !status.unborn {
-                        warn_note(ui, "This branch has no upstream yet — push it from the Branches tab first.");
+                        warn_note(ui, "This branch has no upstream yet — publish it from the History tab first.");
                     }
                     ui.add_space(4.0);
                     text_input(ui, &mut gp.pr_title, "Title", ui.available_width());

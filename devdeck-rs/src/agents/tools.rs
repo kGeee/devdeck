@@ -19,7 +19,7 @@ pub fn effect_of(name: &str) -> ToolEffect {
         "task" | "agent" => ToolEffect::Delegate,
         "read" | "notebookread" | "read_file" => ToolEffect::Read,
         "write" | "edit" | "multiedit" | "notebookedit" | "file_change" | "write_file" | "replace" => ToolEffect::Write,
-        "bash" | "command_execution" | "run_shell_command" => ToolEffect::Execute,
+        "bash" | "command_execution" | "run_shell_command" | "run_command" => ToolEffect::Execute,
         "grep" | "glob" | "search_file_content" | "list_directory" => ToolEffect::Search,
         "webfetch" | "websearch" | "web_search" | "web_fetch" => ToolEffect::Network,
         _ => ToolEffect::Other,

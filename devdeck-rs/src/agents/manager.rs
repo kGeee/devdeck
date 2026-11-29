@@ -57,6 +57,8 @@ pub struct StartOpts {
     /// Advisor and subagents (Claude only; ignored for other CLIs). Its
     /// main model is used when `model` is empty.
     pub setup: Option<super::setup::AgentSetup>,
+    /// The orchestrator run this one works for.
+    pub parent_run: Option<String>,
 }
 
 struct Live {
@@ -222,6 +224,7 @@ impl AgentManager {
                 worktree: o.worktree.clone(),
                 agent_setup: setup.clone(),
                 noon: None,
+                parent_run: o.parent_run.clone(),
             },
         };
         let mut adapter = adapters::create(o.provider);
@@ -250,6 +253,10 @@ impl AgentManager {
             instructions: (!instructions.is_empty()).then_some(instructions),
             agents_json: launch.agents_json.clone(),
             disallowed: launch.disallowed.clone(),
+            // Gemini workers: the run's own MCP server, pre-approved so a
+            // headless run can call it.
+            mcp_config: launch.gemini.as_ref().and_then(|_| crate::orch::bridge::mcp_config(&id)),
+            allowed: if launch.gemini.is_some() { vec![super::setup::GEMINI_TOOL.to_string()] } else { vec![] },
         };
         let spec = build_spawn(o.provider, &prompt, &o.cwd, o.mode, o.resume.as_deref(), &extras);
         let mut cmd = Command::new(&spec.file);
@@ -261,6 +268,10 @@ impl AgentManager {
         crate::exec::base_env(&mut cmd);
         for (k, v) in &launch.env {
             cmd.env(k, v);
+        }
+        if launch.gemini.is_some() {
+            // A delegation blocks until its worker finishes; give it an hour.
+            cmd.env("MCP_TOOL_TIMEOUT", "3600000");
         }
         #[cfg(unix)]
         {

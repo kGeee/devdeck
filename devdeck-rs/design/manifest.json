@@ -1,0 +1,637 @@
+{
+  "screens": [
+    {
+      "file": "00-home",
+      "name": "Home",
+      "group": "Hub"
+    },
+    {
+      "file": "01-tab-overview",
+      "name": "Overview",
+      "group": "Project"
+    },
+    {
+      "file": "02-tab-changes",
+      "name": "Changes",
+      "group": "Project"
+    },
+    {
+      "file": "03-tab-branches",
+      "name": "Branches → History",
+      "group": "Project"
+    },
+    {
+      "file": "04-tab-prs",
+      "name": "Pull Requests",
+      "group": "Project"
+    },
+    {
+      "file": "05-tab-scripts",
+      "name": "Scripts",
+      "group": "Project"
+    },
+    {
+      "file": "06-tab-design",
+      "name": "Design → Code map",
+      "group": "Project"
+    },
+    {
+      "file": "07-tab-agents",
+      "name": "Agents",
+      "group": "Agents"
+    },
+    {
+      "file": "08-agents-setup",
+      "name": "Setup, unfolded",
+      "group": "Agents"
+    },
+    {
+      "file": "09-agents-setup-dialog",
+      "name": "Agent setup dialog",
+      "group": "Agents"
+    },
+    {
+      "file": "10-agents-run",
+      "name": "Run open",
+      "group": "Agents"
+    },
+    {
+      "file": "11-runs",
+      "name": "Runs",
+      "group": "Hub"
+    },
+    {
+      "file": "12-runs-run",
+      "name": "Runs, run open",
+      "group": "Hub"
+    },
+    {
+      "file": "13-graph",
+      "name": "Activity",
+      "group": "Hub"
+    },
+    {
+      "file": "14-memory",
+      "name": "Shared memory",
+      "group": "Hub"
+    },
+    {
+      "file": "15-palette",
+      "name": "⌘K",
+      "group": "Overlays"
+    }
+  ],
+  "passes": [
+    {
+      "id": "00-baseline",
+      "title": "Baseline",
+      "date": "2026-11-28",
+      "summary": "The app as it stood after the November design pass, rendered on a Mac in light mode.",
+      "changes": [],
+      "issues": [
+        {
+          "screen": "*",
+          "text": "Text fields render white, bold text renders near-black, and the ⌘K switcher is a white panel: egui was following the system's light appearance."
+        },
+        {
+          "screen": "09-agents-setup-dialog",
+          "text": "Advisor and Gemini panels read as solid amber and blue blocks; the selected model card is a heavy violet fill."
+        },
+        {
+          "screen": "09-agents-setup-dialog",
+          "text": "The subagents table squeezes its description column until it wraps one word per line."
+        },
+        {
+          "screen": "08-agents-setup",
+          "text": "The composer's setup summary is cut off (\"no b…\")."
+        }
+      ],
+      "screens": [
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ]
+    },
+    {
+      "id": "01-first-pass",
+      "title": "Dark theme, true tints",
+      "date": "2026-11-28",
+      "summary": "Pins DevDeck to its dark theme whatever macOS is set to, and makes every tint render as faint as the web app's tokens intend.",
+      "changes": [
+        {
+          "screen": "*",
+          "text": "Pinned the dark theme and gave egui's light slot the same style, so inputs, bold text and the ⌘K switcher stop picking up light-mode colours.",
+          "file": "src/ui/theme.rs"
+        },
+        {
+          "screen": "*",
+          "text": "tint() now undoes egui's gamma-space blending: a 0.05 wash measured 0.26 on screen before. Selections, badges, banners and panel washes are all quieter.",
+          "file": "src/ui/theme.rs"
+        },
+        {
+          "screen": "09-agents-setup-dialog",
+          "text": "Subagent descriptions get a fixed 360pt column and truncate on one line, with the full text on hover.",
+          "file": "src/ui/agent_setup.rs"
+        },
+        {
+          "screen": "09-agents-setup-dialog",
+          "text": "The dialog is taller and keeps its scroll bar visible, since the subagents table sits below the fold.",
+          "file": "src/ui/agent_setup.rs"
+        },
+        {
+          "screen": "*",
+          "text": "The screenshot walk now covers the setup block, the setup dialog and the ⌘K switcher.",
+          "file": "src/ui/shots.rs"
+        }
+      ],
+      "issues": [
+        {
+          "screen": "02-tab-changes",
+          "text": "The selected file is a pill hugging the text, not the whole row; the revert and stage buttons are heavier than the file names."
+        },
+        {
+          "screen": "09-agents-setup-dialog",
+          "text": "Still dense: four stacked sections before the subagents table. Presets and main model could share one row of choices."
+        },
+        {
+          "screen": "06-tab-design",
+          "text": "Labels in the dependency graph's central cluster overlap."
+        },
+        {
+          "screen": "12-runs-run",
+          "text": "The Result block and the feed below it sit flush with no separation; the same answer can appear in both."
+        },
+        {
+          "screen": "14-memory",
+          "text": "The down-services banner repeats what the two red cards below already say."
+        }
+      ],
+      "screens": [
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ]
+    },
+    {
+      "id": "02-concept",
+      "title": "Concept: a calmer, friendlier DevDeck",
+      "date": "2026-11-28",
+      "kind": "concept",
+      "screens": [
+        "00-home",
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ],
+      "summary": "A direction for a full overhaul, drawn for every screen as HTML mockups with real DevDeck data. Nothing is built in Rust yet. Graphite surfaces and one soft-blue accent replace near-black and green. Controls use plain language. A new Home screen leads with what needs you.",
+      "changes": [
+        {
+          "screen": "00-home",
+          "text": "New Home screen: one place to start a run in any project, the runs waiting on you with their actions, live runs with progress, and recent results to review."
+        },
+        {
+          "screen": "*",
+          "text": "Plain-language access levels replace Plan / Edit / Full: Just look, Make changes, Full access, each with a line saying what it allows."
+        },
+        {
+          "screen": "*",
+          "text": "One left rail for every screen: search and ⌘K at the top, Home with a count of what's waiting, projects with a colour avatar and a dot when one needs attention."
+        },
+        {
+          "screen": "01-tab-overview",
+          "text": "The project overview leads with the next step to ship (commit, publish, open a PR) and mixes commits and agent runs in one activity feed."
+        },
+        {
+          "screen": "02-tab-changes",
+          "text": "Changes are grouped by the work that made them. Each file gets a one-line explanation, real diff gutters, and a drafted commit message for just the selected files."
+        },
+        {
+          "screen": "07-tab-agents",
+          "text": "Starting a run looks like a conversation: the project's runs on the left, a large composer, the team summed up in one line with a cost estimate, and suggestions to start from."
+        },
+        {
+          "screen": "09-agents-setup-dialog",
+          "text": "Setup becomes a side sheet called “Who works on this run”: four starting points with costs, the team drawn as who does the work, who checks it and which helpers it can call, and a spending slider."
+        },
+        {
+          "screen": "10-agents-run",
+          "text": "A run reads as a story: your message, the agent's words, grouped steps (“Found the existing screenshot walk · 4 reads”), and highlighted findings. The raw tool log moves behind a button."
+        },
+        {
+          "screen": "11-runs",
+          "text": "The Runs view becomes a board: Waiting on you, Working, Done but not reviewed, Earlier. Every card shows its project, progress and diff size."
+        },
+        {
+          "screen": "14-memory",
+          "text": "Memory health shrinks to one pipeline line with a single fix button. Search is the main element, and follow-ups can be run directly."
+        },
+        {
+          "screen": "15-palette",
+          "text": "⌘K searches everything (runs, files, actions), and its first suggestion is always to ask an agent about what you typed."
+        },
+        {
+          "screen": "03-tab-branches",
+          "text": "Branches and commits merge into one History tab: branches and agent worktrees on the left; a sync summary (ahead, behind, uncommitted) and one-click publish; commits from agent runs are tagged."
+        },
+        {
+          "screen": "04-tab-prs",
+          "text": "With no open PR, the tab offers one ready to open: title and description drafted from the commits and runs, a pre-flight checklist, and an agent review before publishing."
+        },
+        {
+          "screen": "05-tab-scripts",
+          "text": "Scripts become tiles grouped by purpose, each showing its last result (passed, 3 warnings). Output appears beside them, with a one-click “ask an agent to fix” for what went wrong."
+        },
+        {
+          "screen": "06-tab-design",
+          "text": "The dependency hairball becomes a code map: folders as a treemap sized by lines and coloured by kind. A plain question highlights the files that answer it, with the answer beside the map."
+        },
+        {
+          "screen": "08-agents-setup",
+          "text": "Changing the team is a small popover on the composer (starting point, main model, second opinion, limit), with a link to the full sheet for helpers and triggers."
+        },
+        {
+          "screen": "12-runs-run",
+          "text": "Opening a run from the board slides in a panel: a summary, what it found, the steps it took, and the next actions (review the file, fix what it found)."
+        },
+        {
+          "screen": "13-graph",
+          "text": "Activity leads with the three things worth knowing (two runs edited one file, a run reached into another project, outside sites) and then a week-long timeline per project. The force graph stays as an alternate view."
+        }
+      ],
+      "issues": [
+        {
+          "screen": "*",
+          "text": "Not built yet. egui can draw all of this with custom-painted widgets (rounded cards, an icon font, our own buttons and chips), but it is a rewrite of the widget layer."
+        },
+        {
+          "screen": "10-agents-run",
+          "text": "Grouping tool calls into readable steps needs a summariser, either rules for common patterns or a cheap model."
+        },
+        {
+          "screen": "04-tab-prs",
+          "text": "Drafted PR text, commit messages and per-file explanations each need a model call; decide which model and when they run."
+        },
+        {
+          "screen": "06-tab-design",
+          "text": "Answering “where is X” on the code map needs the existing design index plus a search or model step."
+        }
+      ]
+    },
+    {
+      "id": "03-rail-home",
+      "title": "Built: new rail and Home",
+      "date": "2026-11-28",
+      "screens": [
+        "00-home",
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ],
+      "summary": "The first piece of the concept running in the real app. DevDeck now opens on Home, the left rail is redrawn, and the whole app moves to graphite neutrals with a blue colour for actions. The project screens keep their old layouts for now.",
+      "changes": [
+        {
+          "screen": "00-home",
+          "text": "New Home screen, now the landing view: a composer that starts a run in any project (with Just look / Make changes / Full access and the project's saved team), the runs waiting on you with Approve / Resume / Add budget, live runs, recent results, and where the projects stand.",
+          "file": "src/ui/home.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Rebuilt rail: brand mark, a search field that opens ⌘K, Home / Runs / Activity / Memory with icons and counts, projects with colour avatars and one status dot, and today's spend and settings in the footer.",
+          "file": "src/ui/mod.rs"
+        },
+        {
+          "screen": "*",
+          "text": "New custom-drawn widget kit (nav rows, avatars, pills, segmented control, cards, primary buttons, progress) and the Phosphor icon font.",
+          "file": "src/ui/kit.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Graphite neutrals app-wide. Blue PRIMARY for actions and selection, with green kept for success.",
+          "file": "src/ui/theme.rs"
+        },
+        {
+          "screen": "07-tab-agents",
+          "text": "Starting from Home hands the prompt to the project's Agents tab and runs it there, so worktrees, setup and budgets behave the same.",
+          "file": "src/ui/agents_pane.rs"
+        }
+      ],
+      "issues": [
+        {
+          "screen": "01-tab-overview",
+          "text": "Project screens still use the old header and tabs. Next is the concept's project header with an avatar, branch chip and underline tabs."
+        },
+        {
+          "screen": "00-home",
+          "text": "Right after launch, “Working now” can miss terminal sessions until the first transcript scan lands (about 3 seconds)."
+        },
+        {
+          "screen": "00-home",
+          "text": "The project picker is a plain dropdown; the concept shows the project's avatar in it."
+        },
+        {
+          "screen": "10-agents-run",
+          "text": "Runs still read as a tool log; the story view from the concept is not built yet."
+        }
+      ]
+    },
+    {
+      "id": "04-project-header",
+      "title": "Built: project header and tabs",
+      "date": "2026-11-28",
+      "screens": [
+        "00-home",
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ],
+      "summary": "Every project screen now opens with the concept's header and tabs. The tab contents are unchanged and come next.",
+      "changes": [
+        {
+          "screen": "*",
+          "text": "Project header: a colour avatar, the name with a branch chip and framework tag, the path and dev script on one quiet line, and the dev server's state in words (“Dev server stopped :4321”, or “Running 3m · localhost:4321”).",
+          "file": "src/ui/mod.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Start, Restart and Stop sit with Open in editor. Reveal in Finder, server logs, the port and Remove move into a ⋯ menu.",
+          "file": "src/ui/mod.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Underline tabs with count pills, renamed to match the concept: Branches → History, Design → Code map, Pull Requests → Pull requests.",
+          "file": "src/ui/mod.rs"
+        },
+        {
+          "screen": "01-tab-overview",
+          "text": "Overview cards point to History instead of Branches.",
+          "file": "src/ui/overview.rs"
+        }
+      ],
+      "issues": [
+        {
+          "screen": "01-tab-overview",
+          "text": "Overview body is still the old layout: “Needs attention” cards and a repository table. Next is the concept's “Get this work shipped” steps and the mixed activity feed."
+        },
+        {
+          "screen": "07-tab-agents",
+          "text": "The Agents tab still has the old composer. The concept has a large composer, plain-language modes and runs in a side list."
+        },
+        {
+          "screen": "*",
+          "text": "Tab content starts 12pt from the edge while the header uses 28pt; the content margins need aligning tab by tab."
+        }
+      ]
+    },
+    {
+      "id": "05-agents-tab",
+      "title": "Built: Agents tab",
+      "date": "2026-11-28",
+      "screens": [
+        "00-home",
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ],
+      "summary": "The project's Agents tab now follows the concept: runs on the left, and a large composer on the right when no run is open.",
+      "changes": [
+        {
+          "screen": "07-tab-agents",
+          "text": "The run list moves to the left with “Runs in {project}”, a live count and a New button. The filter only appears once there are more than six runs.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "07-tab-agents",
+          "text": "A large composer: the heading “What should happen in {project}?”, the prompt with no box around it, and three mode cards that say what each mode allows. Picking Full access turns on the worktree.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "08-agents-setup",
+          "text": "The team line shows the setup as chips with the spending limit. Change unfolds the existing setup editor in place, and Done folds it away.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "07-tab-agents",
+          "text": "Suggestion chips fill the prompt and pick a sensible mode.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Two new widgets in the kit: option cards and suggestion chips.",
+          "file": "src/ui/kit.rs"
+        }
+      ],
+      "issues": [
+        {
+          "screen": "08-agents-setup",
+          "text": "The inline setup editor still uses the old chip styles: a green selected model, mono subagent names."
+        },
+        {
+          "screen": "10-agents-run",
+          "text": "The run view is unchanged: the agent tree and tool log, not the concept's story of steps."
+        },
+        {
+          "screen": "07-tab-agents",
+          "text": "Run rows in the list still use the old two-line style with a status word."
+        }
+      ]
+    },
+    {
+      "id": "06-run-story",
+      "title": "Built: runs read as a story",
+      "date": "2026-11-28",
+      "screens": [
+        "00-home",
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ],
+      "summary": "Opening a run now shows a readable story rather than a tool log, in the Agents tab and in Runs. The raw event stream is one click away.",
+      "changes": [
+        {
+          "screen": "10-agents-run",
+          "text": "Each stretch of tool calls between two messages is one step with a plain sentence (“Edited theme.rs and ran cargo build”), a meta line (steps, time, failures) and chips for the files it touched. Clicking a step opens the tool calls behind it.",
+          "file": "src/ui/story.rs"
+        },
+        {
+          "screen": "10-agents-run",
+          "text": "Your prompt and your replies appear as message bubbles, and the agent's words as prose. A failed step shows why without being opened, and blocked commands, errors and the final result are highlighted notes at the end.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "10-agents-run",
+          "text": "A cleaner header: the run's first line as its title, a state chip (Working, Done, Failed, Idle), plain-language mode, and Stop / Review changes / Copy resume command / Raw log.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "12-runs-run",
+          "text": "The agent tree moves to a side panel with “So far” numbers (steps, elapsed, files changed, spend), the timeline strip, files changed with edit counts, who's working, the team and token use.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Fixed: a right-side panel shown inside another area doesn't shrink what's left of it in egui, and one over-wide line widened the column for everything after it. The story is now placed beside the panel, with a box per block, and a test checks it in a narrow window.",
+          "file": "src/ui/agents_pane.rs"
+        }
+      ],
+      "issues": [
+        {
+          "screen": "10-agents-run",
+          "text": "Step titles come from rules, not a model. A long command still reads as the command itself (“Ran grep -n …”)."
+        },
+        {
+          "screen": "10-agents-run",
+          "text": "The follow-up box at the bottom keeps its old chips and input style."
+        },
+        {
+          "screen": "12-runs-run",
+          "text": "The Runs hub's list and filter row are still the old style. The concept's board is next for that screen."
+        }
+      ]
+    },
+    {
+      "id": "07-runs-board",
+      "title": "Built: Runs as a board",
+      "date": "2026-11-29",
+      "screens": [
+        "00-home",
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ],
+      "summary": "The Runs hub is now a board of four columns: what's waiting on you, what's working, what finished today, and everything earlier. Opening a card gives the run the whole page.",
+      "changes": [
+        {
+          "screen": "11-runs",
+          "text": "Four columns, each scrolling on its own: Waiting on you, Working, Finished today, Earlier. Cards show the prompt, the project's avatar, provider, steps, cost and age. Live cards carry a progress bar and what the agent is doing, and failed cards a red edge and the reason.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "11-runs",
+          "text": "Approve, Resume, Add budget and Open Noon act right on the waiting cards.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "11-runs",
+          "text": "Search plus two filter rows: where the run came from (DevDeck, a terminal, Noon) and where it ran (worktree or checkout). The KPI tiles became one subtitle line.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "12-runs-run",
+          "text": "An open run gets the full page with “Back to board”, “Open in {project}” and a one-line status summary.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Today's spend no longer reads “$-0.00”.",
+          "file": "src/ui/mod.rs"
+        }
+      ],
+      "issues": [
+        {
+          "screen": "11-runs",
+          "text": "Nothing records whether you've reviewed a finished run, so the column is “Finished today” rather than the concept's “Done, not reviewed”."
+        },
+        {
+          "screen": "01-tab-overview",
+          "text": "Overview, Changes, History, Pull requests, Scripts, Code map, Activity and Memory still use their old layouts."
+        }
+      ]
+    }
+  ]
+}
