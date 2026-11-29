@@ -632,6 +632,72 @@
           "text": "Overview, Changes, History, Pull requests, Scripts, Code map, Activity and Memory still use their old layouts."
         }
       ]
+    },
+    {
+      "id": "08-access",
+      "title": "Built: command access and live approvals",
+      "date": "2026-11-29",
+      "screens": [
+        "00-home",
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ],
+      "summary": "Runs stop failing on routine commands. Each project gets an allowlist built from its own files, and anything else pauses the run and asks you in the app. These screenshots include one sample request so the cards show.",
+      "changes": [
+        {
+          "screen": "00-home",
+          "text": "A run paused on a command shows at the top of “Waiting on you”: the command, the agent's reason, and Allow once / Always allow / Deny. Your answer goes straight back to the run, and a macOS notification goes out when DevDeck is in the background.",
+          "file": "src/ui/access.rs"
+        },
+        {
+          "screen": "11-runs",
+          "text": "The same card heads the board's Waiting column, and appears inside the run's story while it waits.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "07-tab-agents",
+          "text": "An Access line in the composer: how many command rules apply, and whether it asks you for the rest. Manage opens the Access panel: the project's rules with where each came from, removal, adding your own, and the live-approval switch.",
+          "file": "src/ui/access.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Defaults come from each project: its package.json scripts (deploy/publish/release left out), its type checker, test runner and linter, cargo, go, pytest and make targets, plus read-only tools. On your history these would have allowed 60 of the 98 refused commands.",
+          "file": "src/agents/access.rs"
+        },
+        {
+          "screen": "*",
+          "text": "“Make changes” runs pass the rules as --allowedTools and route other prompts to DevDeck's approve tool on the existing MCP bridge (--permission-prompt-tool). “Just look” runs get only the read-only rules.",
+          "file": "src/agents/manager.rs"
+        },
+        {
+          "screen": "10-agents-run",
+          "text": "After a run, refused commands offer “Allow these and set up a follow-up” instead of switching to Full access.",
+          "file": "src/ui/agents_pane.rs"
+        }
+      ],
+      "issues": [
+        {
+          "screen": "*",
+          "text": "Approvals work in the Mac app. The phone web app can't answer them yet; it would need the app to expose pending approvals over the tailnet."
+        },
+        {
+          "screen": "*",
+          "text": "Codex and Gemini runs keep their own sandboxes. The rules apply to Claude runs only."
+        }
+      ]
     }
   ]
 }

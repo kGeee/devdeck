@@ -30,6 +30,8 @@ pub struct SpawnExtras {
     pub allowed: Vec<String>,
     /// Claude only: `--mcp-config` JSON, for the DevDeck tools of the run.
     pub mcp_config: Option<String>,
+    /// Claude only: the MCP tool that answers permission prompts.
+    pub permission_tool: Option<String>,
 }
 
 fn clean(v: &Option<String>) -> Option<&str> {
@@ -75,6 +77,9 @@ pub fn build_spawn(provider: Provider, prompt: &str, cwd: &str, mode: Mode, resu
             }
             if let Some(c) = clean(&extra.mcp_config) {
                 args.extend(v(&["--mcp-config", c]));
+            }
+            if let Some(t) = clean(&extra.permission_tool) {
+                args.extend(v(&["--permission-prompt-tool", t]));
             }
             if !extra.allowed.is_empty() {
                 args.push("--allowedTools".into());
@@ -260,6 +265,7 @@ mod tests {
             disallowed: vec!["Task(Plan)".into(), "Agent(Plan)".into()],
             allowed: vec!["mcp__devdeck__delegate_gemini".into()],
             mcp_config: Some("{\"mcpServers\":{}}".into()),
+            permission_tool: Some("mcp__devdeck__approve".into()),
         };
         let c = build_spawn(Provider::Claude, "do it", "/p", Mode::Edit, None, &x);
         let a = c.args.join(" ");
@@ -271,6 +277,7 @@ mod tests {
         let i = k.args.iter().position(|s| s == "-m").unwrap();
         assert!(i < k.args.iter().position(|s| s == "resume").unwrap());
         assert!(a.contains("--allowedTools mcp__devdeck__delegate_gemini") && a.contains("--mcp-config"), "{a}");
+        assert!(a.contains("--permission-prompt-tool mcp__devdeck__approve"), "{a}");
         let g = build_spawn(Provider::Gemini, "look", "/p", Mode::Plan, Some("c1"), &SpawnExtras { model: Some("gemini-4-neon-high".into()), ..Default::default() });
         assert_eq!(g.file, "agy");
         let ga = g.args.join(" ");

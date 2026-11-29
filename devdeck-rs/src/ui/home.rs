@@ -55,6 +55,7 @@ impl App {
         let runs = hs.history.get().unwrap_or_default();
         let now = now_ms();
         let needs = inbox::needs_you(&runs, now);
+        let asks = crate::agents::approvals::pending();
         let live: Vec<&SessionSummary> = runs.iter().filter(|s| s.status.live()).collect();
         let mut act: Option<Act> = None;
 
@@ -69,8 +70,8 @@ impl App {
                 if !live.is_empty() {
                     sub.push_str(&format!(" · {} agent{} working", live.len(), if live.len() == 1 { "" } else { "s" }));
                 }
-                if !needs.is_empty() {
-                    sub.push_str(&format!(" · {} waiting on you", needs.len()));
+                if !needs.is_empty() || !asks.is_empty() {
+                    sub.push_str(&format!(" · {} waiting on you", needs.len() + asks.len()));
                 }
                 ui.label(RichText::new(sub).size(13.0).color(MUTED));
                 ui.add_space(6.0);
@@ -87,7 +88,7 @@ impl App {
                     ui.allocate_ui_with_layout(egui::vec2(left_w, 0.0), egui::Layout::top_down(egui::Align::LEFT), |ui| {
                         ui.set_width(left_w);
                         ui.spacing_mut().item_spacing = egui::vec2(8.0, 10.0);
-                        waiting(ui, &needs, &mut act);
+                        waiting(ui, &needs, &asks, &mut act);
                         ui.add_space(8.0);
                         working(ui, &live, &mut act);
                     });
@@ -289,8 +290,15 @@ fn need_title(k: NeedKind) -> (&'static str, &'static str) {
     }
 }
 
-fn waiting(ui: &mut egui::Ui, needs: &[inbox::Need], act: &mut Option<Act>) {
+fn waiting(ui: &mut egui::Ui, needs: &[inbox::Need], asks: &[crate::agents::approvals::Pending], act: &mut Option<Act>) {
     kit::section(ui, "Waiting on you", "Nothing moves until you decide");
+    // Running agents paused on a question come first: they're blocked now.
+    for p in asks {
+        super::access::approval_card(ui, p, true);
+    }
+    if needs.is_empty() && !asks.is_empty() {
+        return;
+    }
     if needs.is_empty() {
         kit::panel(ui, 16, |ui| {
             ui.horizontal(|ui| {

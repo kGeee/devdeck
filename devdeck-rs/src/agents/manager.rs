@@ -247,16 +247,35 @@ impl AgentManager {
         self.live.lock().unwrap().insert(id.clone(), live.clone());
         OWN_LIVE.fetch_add(1, Ordering::Relaxed);
 
+        // What the run may do without asking (agents/access.rs). A "Just
+        // look" run gets only the read-only defaults; a "Make changes" run
+        // gets the project's rules, and asks you live for anything else.
+        let claude = o.provider == Provider::Claude;
+        let rules = claude.then(|| super::access::load(&o.project, &o.cwd));
+        let mut allowed: Vec<String> = match (o.mode, &rules) {
+            (Mode::Plan, Some(_)) => super::access::READ_ONLY.iter().map(|r| r.to_string()).collect(),
+            (Mode::Edit, Some(r)) => r.allow_patterns(),
+            _ => vec![],
+        };
+        let mut disallowed = launch.disallowed.clone();
+        if let (Mode::Edit, Some(r)) = (o.mode, &rules) {
+            disallowed.extend(r.deny.iter().cloned());
+        }
+        let ask_live = o.mode == Mode::Edit && rules.as_ref().map(|r| r.ask_live).unwrap_or(false);
+        if launch.gemini.is_some() {
+            // The worker tool is pre-approved so a headless run can call it.
+            allowed.push(super::setup::GEMINI_TOOL.to_string());
+        }
+        let needs_server = launch.gemini.is_some() || ask_live;
         let extras = SpawnExtras {
             model,
             budget_usd: o.budget_usd,
             instructions: (!instructions.is_empty()).then_some(instructions),
             agents_json: launch.agents_json.clone(),
-            disallowed: launch.disallowed.clone(),
-            // Gemini workers: the run's own MCP server, pre-approved so a
-            // headless run can call it.
-            mcp_config: launch.gemini.as_ref().and_then(|_| crate::orch::bridge::mcp_config(&id)),
-            allowed: if launch.gemini.is_some() { vec![super::setup::GEMINI_TOOL.to_string()] } else { vec![] },
+            disallowed,
+            mcp_config: needs_server.then(|| crate::orch::bridge::mcp_config(&id, launch.gemini.is_some())).flatten(),
+            allowed,
+            permission_tool: ask_live.then(|| crate::orch::bridge::APPROVE_TOOL.to_string()),
         };
         let spec = build_spawn(o.provider, &prompt, &o.cwd, o.mode, o.resume.as_deref(), &extras);
         let mut cmd = Command::new(&spec.file);
@@ -269,8 +288,9 @@ impl AgentManager {
         for (k, v) in &launch.env {
             cmd.env(k, v);
         }
-        if launch.gemini.is_some() {
-            // A delegation blocks until its worker finishes; give it an hour.
+        if needs_server {
+            // A delegation blocks until its worker finishes, and an approval
+            // until you answer: give either an hour.
             cmd.env("MCP_TOOL_TIMEOUT", "3600000");
         }
         #[cfg(unix)]

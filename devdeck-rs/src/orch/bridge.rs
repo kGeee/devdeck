@@ -14,6 +14,11 @@
 //! Limits the app enforces, not the model: a worker never gets more access
 //! than its orchestrator (`cap_mode`), and is cancelled when the orchestrator
 //! run stops.
+//!
+//! The same server also answers Claude Code's permission prompts for every
+//! "Make changes" run (`--permission-prompt-tool mcp__devdeck__approve`):
+//! the project's rules decide first (agents/access.rs), and anything they
+//! don't cover waits for you in the app (agents/approvals.rs).
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -31,6 +36,9 @@ use crate::util::truncate;
 pub const SUBCOMMAND: &str = "mcp-gemini";
 const ENV_PARENT: &str = "DEVDECK_PARENT_RUN";
 const ENV_SOCKET: &str = "DEVDECK_BRIDGE";
+const ENV_GEMINI: &str = "DEVDECK_GEMINI";
+/// The tool Claude Code calls with a permission prompt.
+pub const APPROVE_TOOL: &str = "mcp__devdeck__approve";
 /// A worker's report handed back to the orchestrator, at most.
 const MAX_REPORT: usize = 24_000;
 
@@ -111,11 +119,64 @@ fn handle(mut conn: UnixStream) {
     if BufReader::new(read).read_line(&mut line).is_err() {
         return;
     }
+    if let Ok(v) = serde_json::from_str::<Value>(&line) {
+        if v.get("kind").and_then(|k| k.as_str()) == Some("approve") {
+            let run = v.get("run").and_then(|r| r.as_str()).unwrap_or("");
+            let tool = v.get("tool").and_then(|t| t.as_str()).unwrap_or("");
+            let input = v.get("input").cloned().unwrap_or(json!({}));
+            let _ = writeln!(conn, "{}", approve(run, tool, input));
+            return;
+        }
+    }
     let out = match serde_json::from_str::<Delegate>(&line) {
         Ok(d) => delegate(d),
         Err(e) => Outcome::refused(format!("Bad request: {e}")),
     };
     let _ = writeln!(conn, "{}", serde_json::to_string(&out).unwrap_or_default());
+}
+
+/// Settle one permission prompt: the project's rules first, then you.
+/// Returns Claude Code's reply: `{"behavior":"allow","updatedInput":…}` or
+/// `{"behavior":"deny","message":…}`.
+pub fn approve(run: &str, tool: &str, input: Value) -> Value {
+    use crate::agents::{access, approvals};
+    let allow = |input: Value| json!({ "behavior": "allow", "updatedInput": input });
+    let deny = |why: &str| json!({ "behavior": "deny", "message": why });
+    let mgr = agents();
+    let Some(s) = mgr.load(run) else {
+        return deny("DevDeck does not know this run, so nobody can approve this.");
+    };
+    let (command, detail) = approvals::describe(tool, &input);
+    let rules = access::load(&s.project, &s.cwd);
+    match rules.decide(tool, command.as_deref()) {
+        Some(true) => return allow(input),
+        Some(false) => return deny("A rule in DevDeck's Access settings for this project denies this."),
+        None => {}
+    }
+    if !rules.ask_live {
+        return deny("This isn't on the project's allowed list, and live approvals are off. Ask the person to allow it in DevDeck's Access settings.");
+    }
+    let p = approvals::Pending {
+        id: 0,
+        run: run.to_string(),
+        project: s.project.clone(),
+        tool: tool.to_string(),
+        suggestion: access::suggest(tool, command.as_deref()),
+        command,
+        detail,
+        asked_at: crate::util::now_ms(),
+    };
+    let id = run.to_string();
+    match approvals::ask(p, move || agents().snapshot(&id).map(|(_, s)| s.status.live()).unwrap_or(false)) {
+        approvals::Decision::Once => allow(input),
+        approvals::Decision::Always(rule) => {
+            if let Err(e) = access::allow_always(&s.project, &rule) {
+                eprintln!("devdeck: could not save the rule {rule}: {e}");
+            }
+            allow(input)
+        }
+        approvals::Decision::Deny => deny("The person declined this in DevDeck. Don't try it again another way; carry on without it or explain what you needed."),
+    }
 }
 
 /// Start a Gemini worker for a live orchestrator run and wait for it.
@@ -199,9 +260,29 @@ involved and how to check the work. Several calls can run at once when their tas
     })
 }
 
+fn approve_def() -> Value {
+    json!({
+        "name": "approve",
+        "description": "DevDeck's permission prompt: asks the person in the DevDeck app whether a tool call may run.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tool_name": { "type": "string" },
+                "input": { "type": "object" },
+                "tool_use_id": { "type": "string" }
+            },
+            "required": ["tool_name", "input"]
+        }
+    })
+}
+
 /// Answer one JSON-RPC message that needs no bridge call. `None` for
 /// notifications, and for `tools/call`, which the caller runs.
 pub fn answer(msg: &Value) -> Option<Value> {
+    answer_with(msg, true)
+}
+
+pub fn answer_with(msg: &Value, gemini: bool) -> Option<Value> {
     let id = msg.get("id").cloned()?;
     let method = msg.get("method").and_then(|m| m.as_str()).unwrap_or("");
     let result = match method {
@@ -210,7 +291,13 @@ pub fn answer(msg: &Value) -> Option<Value> {
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "devdeck", "version": env!("CARGO_PKG_VERSION") }
         }),
-        "tools/list" => json!({ "tools": [tool_def()] }),
+        "tools/list" => {
+            let mut tools = vec![approve_def()];
+            if gemini {
+                tools.push(tool_def());
+            }
+            json!({ "tools": tools })
+        }
         "ping" => json!({}),
         "tools/call" => return None,
         _ => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("Unknown method {method}") } })),
@@ -230,6 +317,23 @@ fn call_bridge(socket: &PathBuf, req: &Delegate) -> Outcome {
     match BufReader::new(conn).read_line(&mut line) {
         Ok(n) if n > 0 => serde_json::from_str(&line).unwrap_or_else(|e| Outcome::refused(format!("Bad reply from DevDeck: {e}"))),
         _ => Outcome::refused("DevDeck closed the connection before the worker finished."),
+    }
+}
+
+/// One permission prompt through the app. Any failure denies.
+fn ask_bridge(socket: &PathBuf, req: &Value) -> Value {
+    let deny = |why: String| json!({ "behavior": "deny", "message": why });
+    let mut conn = match UnixStream::connect(socket) {
+        Ok(c) => c,
+        Err(e) => return deny(format!("DevDeck is not reachable ({e}), so nobody can approve this.")),
+    };
+    if writeln!(conn, "{req}").is_err() {
+        return deny("Could not reach DevDeck.".into());
+    }
+    let mut line = String::new();
+    match BufReader::new(conn).read_line(&mut line) {
+        Ok(n) if n > 0 => serde_json::from_str(&line).unwrap_or_else(|e| deny(format!("Bad reply from DevDeck: {e}"))),
+        _ => deny("DevDeck closed before answering.".into()),
     }
 }
 
@@ -254,6 +358,7 @@ pub fn report(o: &Outcome) -> (String, bool) {
 pub fn mcp_main() {
     let parent = std::env::var(ENV_PARENT).unwrap_or_default();
     let socket = std::env::var(ENV_SOCKET).map(PathBuf::from).unwrap_or_else(|_| socket_path());
+    let gemini = std::env::var(ENV_GEMINI).map(|v| v == "1").unwrap_or(false);
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let send = |out: &Arc<Mutex<std::io::Stdout>>, v: Value| {
         let mut o = out.lock().unwrap();
@@ -264,7 +369,7 @@ pub fn mcp_main() {
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
-        if let Some(reply) = answer(&msg) {
+        if let Some(reply) = answer_with(&msg, gemini) {
             send(&out, reply);
             continue;
         }
@@ -273,6 +378,21 @@ pub fn mcp_main() {
         }
         let Some(id) = msg.get("id").cloned() else { continue };
         let args = msg.pointer("/params/arguments").cloned().unwrap_or(json!({}));
+        if msg.pointer("/params/name").and_then(|n| n.as_str()) == Some("approve") {
+            let req = json!({
+                "kind": "approve",
+                "run": parent,
+                "tool": args.get("tool_name").cloned().unwrap_or(json!("")),
+                "input": args.get("input").cloned().unwrap_or(json!({})),
+            });
+            let (out, socket) = (out.clone(), socket.clone());
+            pending.push(std::thread::spawn(move || {
+                let reply = ask_bridge(&socket, &req);
+                send(&out, json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": reply.to_string() }] } }));
+            }));
+            pending.retain(|h| !h.is_finished());
+            continue;
+        }
         let req = Delegate {
             parent: parent.clone(),
             task: args.get("task").and_then(|t| t.as_str()).unwrap_or("").to_string(),
@@ -293,8 +413,9 @@ pub fn mcp_main() {
     }
 }
 
-/// The `--mcp-config` JSON and environment for an orchestrator run.
-pub fn mcp_config(parent_run: &str) -> Option<String> {
+/// The `--mcp-config` JSON for a run: DevDeck's own server, with the
+/// approval tool and, for an orchestrator, `delegate_gemini`.
+pub fn mcp_config(parent_run: &str, gemini: bool) -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(
         json!({
@@ -302,7 +423,7 @@ pub fn mcp_config(parent_run: &str) -> Option<String> {
                 "devdeck": {
                     "command": exe.to_string_lossy(),
                     "args": [SUBCOMMAND],
-                    "env": { ENV_PARENT: parent_run, ENV_SOCKET: socket_path().to_string_lossy() }
+                    "env": { ENV_PARENT: parent_run, ENV_SOCKET: socket_path().to_string_lossy(), ENV_GEMINI: if gemini { "1" } else { "0" } }
                 }
             }
         })
@@ -326,7 +447,10 @@ mod tests {
         let init = answer(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}})).unwrap();
         assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
         let list = answer(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list"})).unwrap();
-        assert_eq!(list["result"]["tools"][0]["name"], "delegate_gemini");
+        assert_eq!(list["result"]["tools"][0]["name"], "approve");
+        assert_eq!(list["result"]["tools"][1]["name"], "delegate_gemini");
+        let plain = answer_with(&json!({"jsonrpc":"2.0","id":5,"method":"tools/list"}), false).unwrap();
+        assert_eq!(plain["result"]["tools"].as_array().unwrap().len(), 1, "no Gemini tool without Gemini workers");
         assert!(answer(&json!({"jsonrpc":"2.0","method":"notifications/initialized"})).is_none());
         assert!(answer(&json!({"jsonrpc":"2.0","id":3,"method":"tools/call"})).is_none());
         assert_eq!(answer(&json!({"jsonrpc":"2.0","id":4,"method":"nope"})).unwrap()["error"]["code"], -32601);

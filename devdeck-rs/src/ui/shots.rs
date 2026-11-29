@@ -84,6 +84,19 @@ impl Shots {
     pub fn from_env() -> Option<Self> {
         let dir = PathBuf::from(std::env::var("DEVDECK_SHOTS").ok().filter(|d| !d.is_empty())?);
         std::fs::create_dir_all(&dir).ok()?;
+        // DEVDECK_SHOT_APPROVAL=project shows a sample request in the walk.
+        if let Ok(project) = std::env::var("DEVDECK_SHOT_APPROVAL") {
+            crate::agents::approvals::preview(crate::agents::approvals::Pending {
+                id: 0,
+                run: "preview".into(),
+                project,
+                tool: "Bash".into(),
+                command: Some("npx vitest run src/batches".into()),
+                detail: Some("Run the batch tests".into()),
+                suggestion: "Bash(npx vitest:*)".into(),
+                asked_at: crate::util::now_ms(),
+            });
+        }
         Some(Self { dir, project: std::env::var("DEVDECK_SHOT_PROJECT").ok(), at: 0, since: Instant::now(), asked: false, fresh: true })
     }
 

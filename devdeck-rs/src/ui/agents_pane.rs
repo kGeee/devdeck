@@ -120,6 +120,8 @@ pub struct AgentsState {
     run_filter: RunFilter,
     /// Home asked for this prompt to start as soon as the providers are known.
     auto_start: bool,
+    /// The project's Access panel (what runs may do without asking).
+    access: super::access::AccessPanel,
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -215,6 +217,7 @@ impl AgentsState {
             run_query: String::new(),
             run_filter: RunFilter::All,
             auto_start: false,
+            access: Default::default(),
             prompt: String::new(),
             recall: Loader::new(),
             recall_for: String::new(),
@@ -361,6 +364,7 @@ pub fn show(ui: &mut egui::Ui, p: &ProjectInfo, st: &mut ProjectState, sig: &mut
             }
         }
     }
+    super::access::dialog(ui.ctx(), &p.name, &p.path, &mut a.access);
     a.providers.ensure(Duration::from_secs(30), || providers::providers(false));
     let name = p.name.clone();
     a.history.ensure(Duration::from_secs(3), move || agents().history(Some(&name)));
@@ -624,6 +628,30 @@ fn composer(ui: &mut egui::Ui, p: &ProjectInfo, a: &mut AgentsState, provs: &[Pr
                         a.setup_draft = Some(s.clone());
                     }
                 }
+            });
+        }
+
+        // What it may run without asking, for Claude runs.
+        if a.provider == Provider::Claude && a.mode != Mode::Full {
+            egui::Frame::new().fill(BG).stroke(egui::Stroke::new(1.0_f32, BORDER)).corner_radius(10).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(kit::icon(kit::ph::SHIELD_CHECK, 15.0, MUTED));
+                    ui.label(RichText::new("Access").size(13.0).color(MUTED));
+                    ui.add_space(4.0);
+                    let line = if a.mode == Mode::Plan {
+                        "read-only commands only".to_string()
+                    } else {
+                        super::access::summary(&p.name, &p.path)
+                    };
+                    ui.label(RichText::new(line).size(12.5).color(FG_2));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if kit::action(ui, None, "Manage", false, true).clicked() {
+                            a.access.open = true;
+                        }
+                    });
+                });
             });
         }
 
@@ -1229,6 +1257,11 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
                     ui.add_space(12.0);
                 }
 
+                // A question this run is paused on right now.
+                for p in crate::agents::approvals::pending_for(&s.id) {
+                    super::access::approval_card(ui, &p, false);
+                }
+
                 // What went wrong, said plainly at the end.
                 if !blocked.is_empty() {
                     let can_retry = !terminal && !s.status.live() && s.provider_session_id.is_some();
@@ -1240,10 +1273,13 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
                         if n > 4 {
                             ui.label(faint(format!("and {} more", n - 4)));
                         }
-                        can_retry && kit::action(ui, None, "Set up a follow-up with Full access", false, true).on_hover_text("Fills in the follow-up below. Nothing runs until you press Continue.").clicked()
+                        can_retry && kit::action(ui, Some(kit::ph::CHECK), &format!("Allow these in {} and set up a follow-up", s.project), true, true).on_hover_text("Saves a rule for each command in the project's Access settings, then fills in the follow-up below. Nothing runs until you press Continue.").clicked()
                     });
                     if retry {
-                        panel.follow_mode = Some(Mode::Full);
+                        for c in &blocked {
+                            let _ = crate::agents::access::allow_always(&s.project, &crate::agents::access::suggest("Bash", Some(c)));
+                        }
+                        panel.follow_mode = Some(Mode::Edit);
                         panel.follow_up = format!(
                             "These commands were blocked earlier because they needed approval. Run them now and report the results:\n{}",
                             blocked.iter().map(|c| format!("- {c}")).collect::<Vec<_>>().join("\n")
@@ -1934,6 +1970,7 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
         };
         let today = inbox::today_start();
         let waiting: Vec<&inbox::Need> = needs.iter().filter(|n| keep(&n.run)).collect();
+        let asks: Vec<_> = crate::agents::approvals::pending().into_iter().filter(|p| f.is_empty() || p.project.to_lowercase().contains(&f)).collect();
         let working: Vec<&SessionSummary> = list.iter().filter(|s| s.status.live() && !needs_ids.contains(&s.id) && keep(s)).collect();
         let finished: Vec<&SessionSummary> = list
             .iter()
@@ -1950,8 +1987,11 @@ pub fn all_runs(ui: &mut egui::Ui, rs: &mut RunsState, sig: &mut Signals) {
         let h = ui.available_height();
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            board_column(ui, "waiting", "Waiting on you", VIOLET, waiting.len(), w, h, |ui| {
-                if waiting.is_empty() {
+            board_column(ui, "waiting", "Waiting on you", VIOLET, waiting.len() + asks.len(), w, h, |ui| {
+                for p in &asks {
+                    super::access::approval_card(ui, p, true);
+                }
+                if waiting.is_empty() && asks.is_empty() {
                     ui.label(RichText::new("Nothing is waiting on you.").size(12.5).color(MUTED_2));
                 }
                 for n in &waiting {
@@ -2466,7 +2506,8 @@ mod tests {
             });
             t = painted(&frame);
         }
-        for want in ["Runs", "Waiting on you", "Working", "Finished today", "Earlier", "Worktrees", "Nothing is waiting on you."] {
+        // (Not "Nothing is waiting on you": approval tests share that list.)
+        for want in ["Runs", "Waiting on you", "Working", "Finished today", "Earlier", "Worktrees"] {
             assert!(t.contains(want), "missing {want:?}:\n{t}");
         }
     }

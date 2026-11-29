@@ -2,6 +2,7 @@
 //! tabbed panes in the middle, a log dock at the bottom — plus three
 //! cross-project views (Runs, Graph, Memory) reachable from the rail.
 
+mod access;
 mod agent_setup;
 mod agents_pane;
 mod changes;
@@ -564,7 +565,10 @@ impl App {
         ui.add_space(12.0);
 
         ui.spacing_mut().item_spacing.y = 2.0;
-        let needs = (hub.needs_you > 0).then(|| (hub.needs_you.to_string(), PRIMARY, PRIMARY_INK));
+        // Approvals are live (a run is paused on them), so they're counted
+        // every frame rather than on the hub's poll.
+        let waiting = hub.needs_you + crate::agents::approvals::pending().len();
+        let needs = (waiting > 0).then(|| (waiting.to_string(), PRIMARY, PRIMARY_INK));
         if kit::nav_item(ui, kit::ph::HOUSE, "Home", self.view == HubView::Home, needs).clicked() {
             self.view = HubView::Home;
         }
