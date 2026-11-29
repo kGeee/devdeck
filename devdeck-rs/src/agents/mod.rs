@@ -9,6 +9,7 @@ pub mod inbox;
 pub mod manager;
 pub mod noon;
 pub mod providers;
+pub mod savings;
 pub mod setup;
 pub mod tools;
 pub mod transcripts;

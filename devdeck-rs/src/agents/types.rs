@@ -221,6 +221,10 @@ pub struct Usage {
     pub by_model: Vec<ModelUsage>,
 }
 
+fn is_zero(n: &i64) -> bool {
+    *n == 0
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelUsage {
@@ -228,6 +232,8 @@ pub struct ModelUsage {
     pub input_tokens: i64,
     pub output_tokens: i64,
     pub cache_read_tokens: i64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_creation_tokens: i64,
     /// Reported by the CLI at the end of the run; None while it is live.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<f64>,

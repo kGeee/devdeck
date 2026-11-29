@@ -220,12 +220,14 @@ impl Claude {
                     m.input_tokens += x.input_tokens;
                     m.output_tokens += x.output_tokens;
                     m.cache_read_tokens += x.cache_read_tokens;
+                    m.cache_creation_tokens += x.cache_creation_tokens;
                 }
                 None => total.by_model.push(ModelUsage {
                     model: model.clone(),
                     input_tokens: x.input_tokens,
                     output_tokens: x.output_tokens,
                     cache_read_tokens: x.cache_read_tokens,
+                    cache_creation_tokens: x.cache_creation_tokens,
                     cost_usd: None,
                 }),
             }
@@ -343,8 +345,16 @@ impl Claude {
                         m.input_tokens += x.input_tokens;
                         m.output_tokens += x.output_tokens;
                         m.cache_read_tokens += x.cache_read_tokens;
+                        m.cache_creation_tokens += x.cache_creation_tokens;
                     }
-                    None => acc.push(ModelUsage { model, input_tokens: x.input_tokens, output_tokens: x.output_tokens, cache_read_tokens: x.cache_read_tokens, cost_usd: None }),
+                    None => acc.push(ModelUsage {
+                        model,
+                        input_tokens: x.input_tokens,
+                        output_tokens: x.output_tokens,
+                        cache_read_tokens: x.cache_read_tokens,
+                        cache_creation_tokens: x.cache_creation_tokens,
+                        cost_usd: None,
+                    }),
                 }
                 acc
             })),
@@ -413,6 +423,7 @@ fn model_usage(v: Option<&Value>) -> Option<Vec<ModelUsage>> {
             input_tokens: num(u.get("inputTokens")),
             output_tokens: num(u.get("outputTokens")),
             cache_read_tokens: num(u.get("cacheReadInputTokens")),
+            cache_creation_tokens: num(u.get("cacheCreationInputTokens")),
             cost_usd: u.get("costUSD").and_then(|c| c.as_f64()),
         })
         .collect();

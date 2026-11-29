@@ -15,6 +15,7 @@ mod logview;
 mod markdown;
 mod memory;
 mod overview;
+mod savings;
 mod scripts;
 mod shots;
 mod story;
