@@ -1,0 +1,87 @@
+<!doctype html><meta charset="utf-8"><title>Team setup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.dim { position: fixed; inset: 0; background: rgba(5,6,8,.6); backdrop-filter: blur(2px); }
+.sheet { position: fixed; top: 0; right: 0; bottom: 0; width: 640px; background: var(--surface); border-left: 1px solid var(--border-2); box-shadow: -20px 0 60px rgba(0,0,0,.4); display: flex; flex-direction: column; }
+.sh { padding: 20px 24px 14px; border-bottom: 1px solid var(--border); }
+.sh h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.015em; }
+.sb { padding: 18px 24px; display: grid; gap: 20px; overflow: hidden; flex: 1; align-content: start; }
+.lbl { font-size: 12px; color: var(--faint); margin-bottom: 8px; display: flex; justify-content: space-between; }
+.presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.pr { border: 1px solid var(--border-2); border-radius: 10px; padding: 10px; display: grid; gap: 3px; }
+.pr.on { border-color: var(--accent); background: var(--accent-wash); }
+.pr b { font-weight: 500; font-size: 13px; }
+.pr small { font-size: 11.5px; color: var(--muted); }
+.pr .cost { font: 11px var(--mono); color: var(--faint); }
+.org { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 18px; display: grid; gap: 14px; justify-items: center; position: relative; }
+.node { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-2); font-size: 13px; min-width: 220px; }
+.node .ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; }
+.node b { font-weight: 500; display: block; }
+.node small { color: var(--muted); font-size: 11.5px; }
+.node .sel { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; font: 12px var(--mono); color: var(--fg-2); padding: 3px 8px; border: 1px solid var(--border-2); border-radius: 7px; }
+.tier { display: flex; gap: 14px; align-items: center; }
+.link { width: 1px; height: 14px; background: var(--border-2); }
+.helpers { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 520px; }
+.helpers span { font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--border-2); color: var(--fg-2); display: inline-flex; gap: 6px; align-items: center; }
+.helpers span.off { color: var(--faint); border-style: dashed; }
+.when { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: 13px; }
+.when label { display: flex; gap: 8px; align-items: center; color: var(--fg-2); }
+.cb { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--border-2); display: grid; place-items: center; }
+.cb.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.budget { display: flex; align-items: center; gap: 14px; }
+.track { flex: 1; height: 4px; background: var(--surface-3); border-radius: 99px; position: relative; }
+.track i { position: absolute; left: 0; top: 0; bottom: 0; width: 35%; background: var(--accent); border-radius: 99px; }
+.track b { position: absolute; left: 35%; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: var(--fg); transform: translate(-50%, -50%); box-shadow: 0 0 0 4px var(--accent-wash); }
+.sf { border-top: 1px solid var(--border); padding: 14px 24px; display: flex; gap: 10px; align-items: center; }
+.ghostpage { opacity: .5; }
+</style>
+<div class="app ghostpage">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main"><div data-ptop="agents"></div></main>
+</div>
+<div class="dim"></div>
+<div class="sheet">
+  <div class="sh"><div class="row"><h2>Who works on this run</h2><span class="btn ghost sm" style="margin-left:auto"><i data-i="x" data-s="14"></i></span></div><div class="muted" style="font-size:13px;margin-top:4px">Pick a starting point, then adjust. Saved per project.</div></div>
+  <div class="sb">
+    <div>
+      <div class="lbl"><span>Starting point</span></div>
+      <div class="presets">
+        <div class="pr"><b>Quick</b><small>Small fixes and lookups</small><span class="cost">≈ $0.05</span></div>
+        <div class="pr on"><b>Balanced</b><small>Everyday features</small><span class="cost">≈ $0.20–0.60</span></div>
+        <div class="pr"><b>Thorough</b><small>Hard bugs, big changes</small><span class="cost">≈ $1–3</span></div>
+        <div class="pr"><b>Claude + Gemini</b><small>Claude plans, Gemini builds</small><span class="cost">≈ $0.40</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="lbl"><span>The team</span><span>Click anyone to change their model</span></div>
+      <div class="org">
+        <div class="node"><span class="ic" style="background:var(--accent-wash);color:var(--accent)"><i data-i="edit" data-s="15"></i></span><div><b>Does the work</b><small>Reads, edits, runs commands</small></div><span class="sel">sonnet<i data-i="down" data-s="12"></i></span></div>
+        <div class="tier"><div class="link"></div></div>
+        <div class="tier">
+          <div class="node" style="min-width:250px"><span class="ic" style="background:var(--plan-wash);color:var(--plan)"><i data-i="eye" data-s="15"></i></span><div><b>Second opinion</b><small>Up to 4 times · read-only</small></div><span class="sel">opus<i data-i="down" data-s="12"></i></span></div>
+          <div class="node" style="min-width:250px;border-style:dashed;opacity:.75"><span class="ic" style="background:var(--surface-3);color:var(--muted)"><i data-i="globe" data-s="15"></i></span><div><b>Gemini workers</b><small>Off · needs Google sign-in</small></div><span class="btn sm" style="margin-left:auto">Turn on</span></div>
+        </div>
+        <div class="tier"><div class="link"></div></div>
+        <div class="helpers">
+          <span><i data-i="search" data-s="12"></i>Explore</span><span><i data-i="book" data-s="12"></i>Plan</span><span><i data-i="users" data-s="12"></i>General</span><span><i data-i="check" data-s="12"></i>Test runner · haiku</span><span><i data-i="eye" data-s="12"></i>Reviewer · opus</span><span class="off"><i data-i="plus" data-s="12"></i>Add a helper</span>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="lbl"><span>When to ask for a second opinion</span></div>
+      <div class="when">
+        <label><span class="cb on"><i data-i="check" data-s="11"></i></span>Before the first edit</label>
+        <label><span class="cb on"><i data-i="check" data-s="11"></i></span>After two failed attempts</label>
+        <label><span class="cb"></span>Before saying it's done</label>
+        <label><span class="cb on"><i data-i="check" data-s="11"></i></span>When unsure between options</label>
+      </div>
+    </div>
+    <div>
+      <div class="lbl"><span>Spending limit</span><span>Shared by the whole team</span></div>
+      <div class="budget"><div class="track"><i></i><b></b></div><span class="mono" style="font-size:13px">$2.00</span></div>
+    </div>
+  </div>
+  <div class="sf"><span class="btn ghost sm">Reset</span><span style="margin-left:auto" class="btn">Save as default for projects</span><span class="btn primary">Use for this run</span></div>
+</div>
+<script src="shell.js"></script>

@@ -1,0 +1,108 @@
+<!doctype html><meta charset="utf-8"><title>Home</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 22px; margin-top: 22px; }
+.composer { padding: 18px 18px 14px; }
+.composer .ask { font-size: 17px; color: var(--faint); min-height: 54px; }
+.composer .ask b { color: var(--fg); font-weight: 500; }
+.opts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 2px; }
+.seg span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 7px; font-size: 12.5px; color: var(--muted); }
+.seg span.on { background: var(--surface-3); color: var(--fg); }
+.picker { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 12.5px; color: var(--fg-2); }
+.need { padding: 14px 16px; display: grid; gap: 10px; border-left: 3px solid var(--plan); }
+.need.warn { border-left-color: var(--warn); }
+.need h4 { margin: 0; font-size: 14px; font-weight: 500; }
+.need p { margin: 0; color: var(--muted); font-size: 13px; }
+.stack { display: grid; gap: 10px; align-content: start; }
+.live { padding: 12px 16px; display: grid; gap: 8px; }
+.live + .live { border-top: 1px solid var(--border); }
+.live .step { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.done { padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; }
+.done + .done { border-top: 1px solid var(--border); }
+.done .ic { width: 26px; height: 26px; border-radius: 8px; background: var(--ok-wash); color: var(--ok); display: grid; place-items: center; flex: none; }
+.glance { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.g { padding: 12px 14px; display: grid; gap: 6px; }
+.g .n { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+</style>
+<div class="app">
+  <aside data-rail="home"></aside>
+  <main class="main">
+    <div class="top">
+      <div><h1>Home</h1><div class="crumb">Saturday 28 November · 3 agents working · 2 waiting on you</div></div>
+      <div class="actions"><span class="btn ghost"><i data-i="clock"></i>History</span></div>
+    </div>
+    <div class="body">
+      <div class="card composer">
+        <div class="ask"><b>What should an agent do?</b> Describe the change, paste an error, or ask a question about a project.</div>
+        <div class="opts">
+          <span class="picker"><span class="av" style="width:16px;height:16px;border-radius:4px;background:#7aa2ff;display:grid;place-items:center;font:600 9px var(--sans);color:#0d0f12">P</span>projects<i data-i="down" data-s="13"></i></span>
+          <span class="seg"><span><i data-i="eye" data-s="13"></i>Just look</span><span class="on"><i data-i="edit" data-s="13"></i>Make changes</span><span><i data-i="zap" data-s="13"></i>Full access</span></span>
+          <span class="picker"><i data-i="sparkles" data-s="13"></i>Balanced · Sonnet + Opus advisor</span>
+          <span class="faint" style="font-size:12px">usually $0.20–0.60</span>
+          <span style="margin-left:auto" class="row"><kbd>⌘</kbd><kbd>↵</kbd><span class="btn primary"><i data-i="up"></i>Start</span></span>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="stack">
+          <div class="section-t"><h2>Waiting on you</h2><span>Nothing moves until you decide</span></div>
+          <div class="card need">
+            <div class="row"><span class="chip plan"><i data-i="book" data-s="12"></i>Plan ready</span><span class="faint" style="font-size:12px">projects · 14 min ago</span></div>
+            <h4>Add Gemini sign-in using the Google AI subscription</h4>
+            <p>6 steps · touches 5 files in <span class="mono">src/agents</span> · adds a Google sign-in flow and a “Fable + Gemini” preset.</p>
+            <div class="row"><span class="btn primary sm"><i data-i="check" data-s="13"></i>Approve and run</span><span class="btn sm">Read the plan</span><span class="btn ghost sm">Not now</span></div>
+          </div>
+          <div class="card need warn">
+            <div class="row"><span class="chip warn"><i data-i="dollar" data-s="12"></i>Budget reached</span><span class="faint" style="font-size:12px">mitd · 32 min ago</span></div>
+            <h4>Create an up-to-date README for this project</h4>
+            <p>Stopped at its $2.00 limit after 41 tool calls. README.md is drafted; the API section is unfinished.</p>
+            <div class="row"><span class="btn sm">Add $1 and finish</span><span class="btn ghost sm">See what it did</span></div>
+          </div>
+
+          <div class="section-t" style="margin-top:12px"><h2>Working now</h2><span>3 runs</span></div>
+          <div class="card">
+            <div class="live">
+              <div class="row"><span class="dot pulse" style="color:var(--warn)"></span><b style="font-weight:500" class="grow ell">We need renders of every page so we can improve the UI</b><span class="faint mono">11m</span></div>
+              <div class="progress"><i style="width:72%"></i></div>
+              <div class="step"><span class="chip">projects</span>Rendering 15 screens · 53 steps so far</div>
+            </div>
+            <div class="live">
+              <div class="row"><span class="dot pulse" style="color:var(--warn)"></span><b style="font-weight:500" class="grow ell">Create an up-to-date readme</b><span class="faint mono">6m</span></div>
+              <div class="progress"><i style="width:40%"></i></div>
+              <div class="step"><span class="chip">mitd</span>Editing <span class="mono">README.md</span></div>
+            </div>
+            <div class="live">
+              <div class="row"><span class="dot pulse" style="color:var(--warn)"></span><b style="font-weight:500" class="grow ell">Add campaign clipping from the contentrewards brief</b><span class="faint mono">21h</span></div>
+              <div class="progress"><i style="width:88%"></i></div>
+              <div class="step"><span class="chip">vod-clipper</span>Running the test suite</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="section-t"><h2>Finished recently</h2><span>Review before you commit</span></div>
+          <div class="card">
+            <div class="done"><span class="ic"><i data-i="check" data-s="14"></i></span><div class="grow"><div>Made the UI feel less blocky</div><div class="faint" style="font-size:12.5px">projects · Gemini · 4 files <span class="add">+86</span> <span class="del">−31</span></div></div><span class="btn sm">Review</span></div>
+            <div class="done"><span class="ic"><i data-i="check" data-s="14"></i></span><div class="grow"><div>Friendly profile names in batch URLs</div><div class="faint" style="font-size:12.5px">galleries · 2 files <span class="add">+18</span> <span class="del">−4</span></div></div><span class="btn sm">Review</span></div>
+            <div class="done"><span class="ic" style="background:var(--danger-wash);color:var(--danger)"><i data-i="x" data-s="14"></i></span><div class="grow"><div>Create README.md at the repository root</div><div class="faint" style="font-size:12.5px">mitd · failed: no write access in “Just look” mode</div></div><span class="btn sm">Retry with changes</span></div>
+          </div>
+
+          <div class="section-t" style="margin-top:12px"><h2>Projects</h2><span>Where things stand</span></div>
+          <div class="glance">
+            <div class="card g"><span class="faint" style="font-size:12px">Uncommitted</span><span class="n">23</span><span class="muted" style="font-size:12px">files in projects</span></div>
+            <div class="card g"><span class="faint" style="font-size:12px">Not pushed</span><span class="n">2</span><span class="muted" style="font-size:12px">branches with no remote</span></div>
+            <div class="card g"><span class="faint" style="font-size:12px">Open PRs</span><span class="n">0</span><span class="muted" style="font-size:12px">across 17 projects</span></div>
+          </div>
+          <div class="card" style="padding:12px 16px;display:flex;gap:12px;align-items:center">
+            <span style="color:var(--danger)"><i data-i="alert"></i></span>
+            <div class="grow"><div style="font-size:13px">Shared memory is partly down</div><div class="faint" style="font-size:12.5px">The explorer and clawd workers aren't running. New entries still save.</div></div>
+            <span class="btn sm">Fix</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

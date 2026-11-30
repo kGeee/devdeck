@@ -1,0 +1,85 @@
+<!doctype html><meta charset="utf-8"><title>Changes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.split { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: 100%; }
+.list { border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.lh { display: flex; align-items: center; gap: 8px; padding: 14px 18px 10px; }
+.files { overflow: hidden; flex: 1; padding: 0 10px; }
+.grp { font-size: 11.5px; color: var(--faint); padding: 10px 8px 4px; display: flex; gap: 6px; align-items: center; }
+.f { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: 13px; }
+.f.on { background: var(--surface-2); }
+.box { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--border-2); }
+.box.on { background: var(--accent); border-color: var(--accent); }
+.f .n { font-size: 11.5px; font-family: var(--mono); }
+.commit { border-top: 1px solid var(--border); padding: 14px 18px; display: grid; gap: 10px; background: var(--surface); }
+.msg { background: var(--bg); border: 1px solid var(--border-2); border-radius: 9px; padding: 10px 12px; font-size: 13px; min-height: 64px; }
+.msg b { font-weight: 500; }
+.diff { display: flex; flex-direction: column; min-width: 0; }
+.dh { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-bottom: 1px solid var(--border); }
+.why { margin: 14px 22px 0; padding: 10px 14px; border-radius: 9px; background: var(--accent-wash); color: var(--fg-2); font-size: 13px; display: flex; gap: 10px; align-items: flex-start; }
+.why svg { color: var(--accent); margin-top: 2px; }
+.code { margin: 14px 22px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; font: 12.5px/1.75 var(--mono); }
+.hunk { background: var(--surface-2); color: var(--faint); padding: 4px 14px; font-size: 11.5px; }
+.ln { display: grid; grid-template-columns: 44px 44px 1fr; }
+.ln span:nth-child(-n+2) { color: var(--faint); text-align: right; padding-right: 12px; user-select: none; }
+.ln span:last-child { padding: 0 12px; white-space: pre; overflow: hidden; }
+.ln.a { background: rgba(76,195,138,.09); } .ln.a span:last-child { color: #a6e9c6; }
+.ln.d { background: rgba(240,112,122,.08); } .ln.d span:last-child { color: #f3b1b7; }
+.k { color: #c49bff; } .s { color: #e5c07b; } .c { color: var(--faint); } .fn { color: #7aa2ff; }
+</style>
+<div class="app">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main">
+    <div data-ptop="changes"></div>
+    <div class="split" style="flex:1;min-height:0">
+      <div class="list">
+        <div class="lh"><b style="font-weight:600">23 changes</b><span class="faint" style="font-size:12.5px">4 selected</span><span class="btn ghost sm" style="margin-left:auto">Select all</span></div>
+        <div class="files">
+          <div class="grp"><i data-i="folder" data-s="12"></i>src/ui · design pass</div>
+          <div class="f on"><span class="box on"></span><span>theme.rs</span><span class="n"><span class="add">+14</span> <span class="del">−3</span></span></div>
+          <div class="f"><span class="box on"></span><span>agent_setup.rs</span><span class="n"><span class="add">+19</span> <span class="del">−6</span></span></div>
+          <div class="f"><span class="box on"></span><span>shots.rs</span><span class="n"><span class="add">+12</span> <span class="del">−2</span></span></div>
+          <div class="f"><span class="box on"></span><span>render-design.sh <span class="chip" style="height:18px">new</span></span><span class="n add">+31</span></div>
+          <div class="grp"><i data-i="folder" data-s="12"></i>src/agents · Gemini workers</div>
+          <div class="f"><span class="box"></span><span>adapters.rs</span><span class="n"><span class="add">+122</span> <span class="del">−8</span></span></div>
+          <div class="f"><span class="box"></span><span>manager.rs</span><span class="n"><span class="add">+64</span> <span class="del">−11</span></span></div>
+          <div class="f"><span class="box"></span><span>providers.rs</span><span class="n"><span class="add">+40</span> <span class="del">−2</span></span></div>
+          <div class="f"><span class="box"></span><span>inbox.rs</span><span class="n"><span class="add">+9</span> <span class="del">−1</span></span></div>
+          <div class="f"><span class="box"></span><span>bridge.rs <span class="chip" style="height:18px">new</span></span><span class="n add">+210</span></div>
+          <div class="grp"><i data-i="folder" data-s="12"></i>Other</div>
+          <div class="f"><span class="box"></span><span>.claude-backup/</span><span class="n faint">folder</span></div>
+          <div class="f"><span class="box"></span><span>supabase/</span><span class="n faint">folder</span></div>
+        </div>
+        <div class="commit">
+          <div class="msg"><b>Pin the dark theme and make tints render as designed</b><br><span class="muted">egui followed macOS light mode, so text fields, bold text and the ⌘K panel came out light. Tints are now corrected for gamma-space blending.</span></div>
+          <div class="row"><span class="btn ghost sm"><i data-i="sparkles" data-s="13"></i>Rewrite</span><span class="faint" style="font-size:12px">Drafted from the 4 selected files</span><span class="btn primary sm" style="margin-left:auto">Commit 4 files</span></div>
+        </div>
+      </div>
+      <div class="diff">
+        <div class="dh"><span class="mono" style="font-size:13px">src/ui/theme.rs</span><span class="chip">modified</span><span class="faint" style="font-size:12.5px">Changed by the agent run “renders of every page”</span><span style="margin-left:auto" class="row"><span class="btn ghost sm"><i data-i="undo" data-s="13"></i>Discard</span><span class="btn sm">Open in editor</span></span></div>
+        <div class="why"><i data-i="sparkles" data-s="14"></i><div>Two fixes. The app now always uses its dark theme, even when macOS is set to light. And faint colour washes stop rendering about five times stronger than intended.</div></div>
+        <div class="code">
+          <div class="hunk">@@ −21,6 +21,14 @@ pub const VIOLET</div>
+          <div class="ln"><span>21</span><span>21</span><span></span></div>
+          <div class="ln a"><span></span><span>22</span><span><span class="c">/// `c` at `alpha` opacity, as a CSS `rgb(… / alpha)` would show it.</span></span></div>
+          <div class="ln a"><span></span><span>23</span><span><span class="c">/// egui blends in gamma space: 0.05 lands near 0.26 on screen.</span></span></div>
+          <div class="ln"><span>22</span><span>24</span><span><span class="k">pub fn</span> <span class="fn">tint</span>(c: Color32, alpha: f32) -&gt; Color32 {</span></div>
+          <div class="ln d"><span>23</span><span></span><span>    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (alpha * 255.0) <span class="k">as</span> u8)</span></div>
+          <div class="ln a"><span></span><span>25</span><span>    <span class="k">let</span> a = alpha.clamp(0.0, 1.0).powf(2.2);</span></div>
+          <div class="ln a"><span></span><span>26</span><span>    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a * 255.0).round() <span class="k">as</span> u8)</span></div>
+          <div class="ln"><span>24</span><span>27</span><span>}</span></div>
+          <div class="hunk">@@ −110,5 +118,11 @@ pub fn install</div>
+          <div class="ln"><span>110</span><span>118</span><span>    v.widgets.open = v.widgets.active;</span></div>
+          <div class="ln d"><span>111</span><span></span><span>    ctx.set_style(style);</span></div>
+          <div class="ln a"><span></span><span>119</span><span>    <span class="c">// DevDeck is dark-only; pin the theme and fill both style slots.</span></span></div>
+          <div class="ln a"><span></span><span>120</span><span>    ctx.set_theme(egui::ThemePreference::Dark);</span></div>
+          <div class="ln a"><span></span><span>121</span><span>    ctx.set_style_of(egui::Theme::Dark, style.clone());</span></div>
+          <div class="ln a"><span></span><span>122</span><span>    ctx.set_style_of(egui::Theme::Light, style);</span></div>
+          <div class="ln"><span>112</span><span>123</span><span>}</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

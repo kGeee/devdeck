@@ -1,0 +1,37 @@
+[package]
+name = "devdeck"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+description = "Local project hub — dev servers, git, pull requests, agent runs and project design graphs (native Rust port)"
+license = "MIT"
+
+[dependencies]
+eframe = "0.31"
+egui_extras = "0.31"
+# Already in the tree through eframe; named here only to save PNGs (ui/shots.rs).
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+dirs = "6"
+libc = "0.2"
+uuid = { version = "1", features = ["v4"] }
+ureq = { version = "2", default-features = false }
+postgres = "0.19"
+postgres-native-tls = "0.5"
+native-tls = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+wait-timeout = "0.2"
+egui-phosphor = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

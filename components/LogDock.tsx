@@ -89,7 +89,7 @@ export default function LogDock({
   );
 
   return (
-    <div className="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
+    <div className="safe-b shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
       {/* Resize handle — only meaningful while expanded. */}
       {open && (
         <div
@@ -130,7 +130,7 @@ export default function LogDock({
             <Circle
               className={`size-1.5 ${
                 connected
-                  ? "fill-[var(--color-accent)] text-[var(--color-accent)]"
+                  ? "fill-[var(--color-ok)] text-[var(--color-ok)]"
                   : "fill-[var(--color-muted-2)] text-[var(--color-muted-2)]"
               }`}
             />

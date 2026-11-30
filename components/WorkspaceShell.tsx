@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Layers } from "lucide-react";
+import { Layers, FolderGit2 } from "lucide-react";
 import type { GitSummary, ProjectView } from "@/lib/types";
-import ProjectRail, { type HubView } from "./ProjectRail";
+import ProjectRail, { HUB_VIEWS, type HubView } from "./ProjectRail";
+import HomePane, { needsALook } from "./HomePane";
+import type { AgentSessionSummary } from "@/lib/agents/types";
 import WorkspaceHeader from "./WorkspaceHeader";
 import LogDock from "./LogDock";
 import OverviewPane from "./panes/OverviewPane";
@@ -15,6 +17,8 @@ import DesignPane from "./panes/DesignPane";
 import AgentsPane from "./agents/AgentsPane";
 import AllRunsPane from "./agents/AllRunsPane";
 import GraphPane from "./agents/GraphPane";
+import MemoryPane from "./memory/MemoryPane";
+import ConfirmDialog from "./ConfirmDialog";
 import { EmptyState } from "./ui";
 
 const PROCESS_POLL_MS = 2000;
@@ -25,9 +29,9 @@ const TABS = [
   { id: "overview", label: "Overview" },
   { id: "changes", label: "Changes" },
   { id: "branches", label: "Branches" },
-  { id: "prs", label: "Pull Requests" },
+  { id: "prs", label: "Pull requests" },
   { id: "scripts", label: "Scripts" },
-  { id: "design", label: "Design" },
+  { id: "design", label: "Code map" },
   { id: "agents", label: "Agents" },
 ] as const;
 
@@ -39,14 +43,16 @@ export default function WorkspaceShell() {
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("overview");
-  const [view, setView] = useState<HubView>("workspace");
-  /** In-flight agent runs, for the Runs tab indicator. */
-  const [liveAgents, setLiveAgents] = useState(0);
+  const [view, setView] = useState<HubView>("home");
+  /** Every run, live and archived — Home, the rail counts and spend. */
+  const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(220);
+  /** Rail visibility on phones, where it is an overlay rather than a column. */
+  const [railOpen, setRailOpen] = useState(false);
   /** Bumped to tell the active pane its project's git state changed. */
   const [gitNonce, setGitNonce] = useState(0);
 
@@ -97,26 +103,36 @@ export default function WorkspaceShell() {
     return () => clearInterval(t);
   }, [loadSummaries]);
 
-  /* Live agent count for the rail indicator. Cheap: in-memory on the server. */
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await fetch("/api/agents", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        setLiveAgents(
-          (data.sessions as { status: string }[]).filter(
-            (s) => s.status === "running" || s.status === "starting"
-          ).length
-        );
-      } catch {
-        /* transient */
-      }
-    };
-    load();
-    const t = setInterval(load, PROCESS_POLL_MS);
-    return () => clearInterval(t);
+  /* Runs for Home and the rail counts. History is read from disk on the
+     server, so this polls slower than the process list. */
+  const loadSessions = useCallback(async () => {
+    try {
+      const res = await fetch("/api/agents?history=1", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setSessions(data.sessions as AgentSessionSummary[]);
+    } catch {
+      /* transient */
+    }
   }, []);
+
+  useEffect(() => {
+    loadSessions();
+    const t = setInterval(loadSessions, 5000);
+    return () => clearInterval(t);
+  }, [loadSessions]);
+
+  const liveAgents = sessions.filter(
+    (s) => s.status === "running" || s.status === "starting"
+  ).length;
+  const needsYou = needsALook(sessions).length;
+  const spentToday = useMemo(() => {
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    return sessions
+      .filter((s) => s.startedAt >= midnight.getTime())
+      .reduce((n, s) => n + (s.costUsd ?? 0), 0);
+  }, [sessions]);
 
   /** Called by panes after a write so the rail and sibling panes catch up. */
   const refreshGit = useCallback(() => {
@@ -130,8 +146,17 @@ export default function WorkspaceShell() {
     const fromHash = () => {
       const raw = window.location.hash.slice(1);
       if (!raw) return;
+      // "#/runs" is a hub view; "#name/tab" is a project.
+      if (raw.startsWith("/")) {
+        const v = raw.slice(1) as HubView;
+        if (HUB_VIEWS.some((x) => x.id === v)) setView(v);
+        return;
+      }
       const [name, t] = raw.split("/");
-      if (name) setSelected(decodeURIComponent(name));
+      if (name) {
+        setSelected(decodeURIComponent(name));
+        setView("workspace");
+      }
       if (t && TABS.some((x) => x.id === t)) setTab(t as TabId);
     };
     fromHash();
@@ -140,12 +165,17 @@ export default function WorkspaceShell() {
   }, []);
 
   useEffect(() => {
-    if (!selected) return;
-    const next = `#${encodeURIComponent(selected)}/${tab}`;
+    const next =
+      view !== "workspace"
+        ? `#/${view}`
+        : selected
+          ? `#${encodeURIComponent(selected)}/${tab}`
+          : "";
+    if (!next) return;
     if (window.location.hash !== next) {
       window.history.replaceState(null, "", next);
     }
-  }, [selected, tab]);
+  }, [selected, tab, view]);
 
   /* ── Actions ──────────────────────────────────────────────────────────── */
 
@@ -206,18 +236,14 @@ export default function WorkspaceShell() {
     [loadProjects, loadSummaries]
   );
 
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+
   const removeProject = useCallback(
     async (name: string) => {
-      if (
-        !window.confirm(
-          `Remove "${name}" from DevDeck? Your files stay untouched.`
-        )
-      ) {
-        return;
-      }
       await fetch(`/api/projects/${encodeURIComponent(name)}`, {
         method: "DELETE",
       });
+      setRemoveTarget(null);
       setSelected(null);
       await loadProjects();
     },
@@ -250,41 +276,90 @@ export default function WorkspaceShell() {
 
   return (
     <div className="flex h-dvh overflow-hidden">
-      <ProjectRail
-        projects={projects}
-        summaries={summaries}
-        selected={selected}
-        onSelect={setSelected}
-        onAdd={addProject}
-        adding={adding}
-        addError={addError}
-        view={view}
-        onViewChange={setView}
-        liveAgents={liveAgents}
-      />
+      {/* Below md the rail slides in over the content; at md and up it is a
+          static column and the backdrop never renders. */}
+      {railOpen && (
+        <button
+          aria-label="Close project list"
+          onClick={() => setRailOpen(false)}
+          className="fixed inset-x-0 top-0 bottom-[calc(58px+env(safe-area-inset-bottom))] z-30 bg-black/60 backdrop-blur-[2px] md:hidden fade-in"
+        />
+      )}
+      <div
+        // `invisible` when closed so a drawer parked off-screen cannot still be
+        // tabbed into; md: restores it as a normal column.
+        className={`safe-l safe-t fixed top-0 bottom-[calc(58px+env(safe-area-inset-bottom))] left-0 z-40 md:bottom-auto transition-transform duration-200 md:visible md:static md:z-auto md:translate-x-0 ${
+          railOpen ? "translate-x-0" : "invisible -translate-x-full"
+        }`}
+      >
+        <ProjectRail
+          projects={projects}
+          summaries={summaries}
+          selected={selected}
+          onSelect={(name) => {
+            setSelected(name);
+            setView("workspace");
+            setRailOpen(false);
+          }}
+          onAdd={addProject}
+          adding={adding}
+          addError={addError}
+          view={view}
+          onViewChange={(v) => {
+            setView(v);
+            setRailOpen(false);
+          }}
+          liveAgents={liveAgents}
+          needsYou={needsYou}
+          spentToday={spentToday}
+        />
+      </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {view === "graph" ? (
+      {/* Notch inset lives here, once, rather than on every header: the
+          .safe-* helpers are unlayered CSS, so on a header they would
+          override its own top padding. */}
+      <div className="safe-r safe-t flex min-w-0 flex-1 flex-col">
+        {view === "home" ? (
+          <HomePane
+            projects={projects}
+            summaries={summaries}
+            sessions={sessions}
+            defaultProject={selected}
+            onOpenProject={(name, t) => {
+              setSelected(name);
+              if (t) setTab(t);
+              setView("workspace");
+            }}
+            onOpenRuns={() => setView("runs")}
+            onStarted={loadSessions}
+          />
+        ) : view === "graph" ? (
           <GraphPane />
         ) : view === "runs" ? (
           <AllRunsPane />
+        ) : view === "memory" ? (
+          <MemoryPane />
         ) : project ? (
           <>
             <WorkspaceHeader
               project={project}
+              branch={summaries[project.name]?.branch ?? null}
               busy={!!busy[project.name]}
               dockOpen={dockOpen}
               onStart={() => act(project.name, "start")}
               onStop={() => act(project.name, "stop")}
               onOpen={(t) => open(project.name, t)}
-              onRemove={() => removeProject(project.name)}
+              onRemove={() => setRemoveTarget(project.name)}
               onToggleDock={() => setDockOpen((v) => !v)}
               onSetPort={(port) => setPort(project.name, port)}
             />
 
+            {/* Plain buttons with aria-current rather than role="tab": the full
+                tablist pattern needs roving tabindex + arrow keys, and a
+                half-implemented ARIA contract reads worse than honest markup. */}
             <nav
-              role="tablist"
-              className="flex shrink-0 items-center gap-0.5 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3"
+              aria-label="Project sections"
+              className="scroll-thin tap-lg flex shrink-0 items-center gap-[22px] overflow-x-auto border-b border-[var(--color-border)] px-4 md:px-7"
             >
               {TABS.map((t) => {
                 const active = tab === t.id;
@@ -295,24 +370,21 @@ export default function WorkspaceShell() {
                 return (
                   <button
                     key={t.id}
-                    role="tab"
-                    aria-selected={active}
+                    aria-current={active ? "true" : undefined}
                     onClick={() => setTab(t.id)}
-                    className={`ring-focus relative flex items-center gap-1.5 px-3 py-2 text-[13px] transition-colors cursor-pointer ${
+                    className={`ring-focus relative flex shrink-0 items-center gap-[7px] pb-[11px] pt-1 text-[14px] transition-colors cursor-pointer ${
                       active
                         ? "text-[var(--color-foreground)]"
-                        : "text-[var(--color-muted-2)] hover:text-[var(--color-muted)]"
+                        : "text-[var(--color-muted-2)] hover:text-[var(--color-fg-2)]"
                     }`}
                   >
                     {t.label}
                     {badge > 0 && (
-                      <span className="rounded bg-[var(--color-amber)]/15 px-1 font-mono text-[10px] text-[var(--color-amber)]">
-                        {badge}
-                      </span>
+                      <span className="dd-count">{badge}</span>
                     )}
                     <span
                       aria-hidden
-                      className={`absolute inset-x-2 -bottom-px h-px ${
+                      className={`absolute inset-x-0 -bottom-px h-0.5 rounded-full ${
                         active ? "bg-[var(--color-accent)]" : "bg-transparent"
                       }`}
                     />
@@ -390,6 +462,15 @@ export default function WorkspaceShell() {
         {/* Mounted once, outside the tab switch, so it survives tab changes.
             Scoped to the workspace view — the dock tails one project's dev
             server, which is meaningless while a cross-project view is open. */}
+        <ConfirmDialog
+          open={removeTarget != null}
+          title={`Remove ${removeTarget ?? ""} from DevDeck?`}
+          body="Only the DevDeck entry is removed — the folder and its files stay untouched, and you can add it back any time."
+          confirmLabel="Remove"
+          onConfirm={() => removeTarget && removeProject(removeTarget)}
+          onCancel={() => setRemoveTarget(null)}
+        />
+
         {view === "workspace" && (
         <LogDock
           projectName={project?.name ?? null}
@@ -399,7 +480,72 @@ export default function WorkspaceShell() {
           onResize={setDockHeight}
         />
         )}
+
+        <MobileTabs
+          view={view}
+          railOpen={railOpen}
+          needsYou={needsYou}
+          liveAgents={liveAgents}
+          onView={(v) => {
+            setView(v);
+            setRailOpen(false);
+          }}
+          onProjects={() => setRailOpen((o) => !o)}
+        />
       </div>
     </div>
+  );
+}
+
+/**
+ * Phones get the hub as a bottom tab bar, where a thumb can reach it; the
+ * project list is the fifth tab and opens the rail as a drawer.
+ */
+function MobileTabs({
+  view,
+  railOpen,
+  needsYou,
+  liveAgents,
+  onView,
+  onProjects,
+}: {
+  view: HubView;
+  railOpen: boolean;
+  needsYou: number;
+  liveAgents: number;
+  onView: (v: HubView) => void;
+  onProjects: () => void;
+}) {
+  const item = (on: boolean) =>
+    `ring-focus relative flex flex-1 flex-col items-center gap-1 pt-2 pb-1.5 text-[11px] cursor-pointer ${
+      on ? "text-[var(--color-foreground)]" : "text-[var(--color-muted-2)]"
+    }`;
+  return (
+    <nav
+      aria-label="Hub"
+      className="safe-b relative z-50 flex shrink-0 border-t border-[var(--color-border)] bg-[var(--color-rail)] md:hidden"
+    >
+      {HUB_VIEWS.map((v) => {
+        const Icon = v.icon;
+        const on = !railOpen && view === v.id;
+        const badge =
+          v.id === "home" && needsYou > 0 ? (
+            <span className="dd-count need absolute top-1 left-1/2 ml-2 !px-1.5 !text-[10px]">{needsYou}</span>
+          ) : v.id === "runs" && liveAgents > 0 ? (
+            <span className="status-pulse absolute top-2 left-1/2 ml-2.5 size-2 rounded-full bg-[var(--color-amber)]" />
+          ) : null;
+        return (
+          <button key={v.id} onClick={() => onView(v.id)} aria-current={on ? "page" : undefined} className={item(on)}>
+            <Icon className="size-5" strokeWidth={1.75} />
+            {v.label}
+            {badge}
+          </button>
+        );
+      })}
+      <button onClick={onProjects} aria-expanded={railOpen} className={item(railOpen || view === "workspace")}>
+        <FolderGit2 className="size-5" strokeWidth={1.75} />
+        Projects
+      </button>
+    </nav>
   );
 }

@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8"><title>Pull requests</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.draft { padding: 18px; display: grid; gap: 14px; }
+.field { display: grid; gap: 6px; }
+.field span { font-size: 12px; color: var(--faint); }
+.inp { background: var(--bg); border: 1px solid var(--border-2); border-radius: 9px; padding: 9px 12px; font-size: 14px; }
+.ta { background: var(--bg); border: 1px solid var(--border-2); border-radius: 9px; padding: 12px; font-size: 13px; line-height: 1.6; color: var(--fg-2); }
+.ta h5 { margin: 0 0 4px; font-size: 13px; color: var(--fg); }
+.ta ul { margin: 0 0 8px; padding-left: 18px; }
+.from { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.checks { display: grid; gap: 0; }
+.ck { display: flex; gap: 10px; align-items: center; padding: 10px 16px; font-size: 13px; }
+.ck + .ck { border-top: 1px solid var(--border); }
+.ok-ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-wash); color: var(--ok); flex: none; }
+.warn-ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--warn-wash); color: var(--warn); flex: none; }
+.past { padding: 10px 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; }
+.past + .past { border-top: 1px solid var(--border); }
+.past .s { font-size: 11.5px; color: var(--faint); }
+</style>
+<div class="app">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main">
+    <div data-ptop="prs"></div>
+    <div class="body">
+      <div class="wrap">
+        <div style="display:grid;gap:14px">
+          <div class="section-t"><h2>No open pull requests</h2><span>Here's one ready to open from your current branch</span></div>
+          <div class="card draft">
+            <div class="from"><span class="chip">devdeck-rs-release</span><i data-i="right" data-s="14"></i><span class="chip">main</span><span class="faint" style="margin-left:auto;font-size:12.5px">12 commits · 41 files</span></div>
+            <div class="field"><span>Title</span><div class="inp">DevDeck for macOS: bundled app, agents hub and release pipeline</div></div>
+            <div class="field"><span>Description <span style="color:var(--accent)">· drafted from the commits and runs</span></span>
+              <div class="ta"><h5>What changes</h5><ul><li>A native Rust/egui DevDeck, bundled as a signed macOS app</li><li>Agents pane with threaded runs, plan approval and a needs-you inbox</li><li>Noon tasks show in Runs and the activity graph</li></ul><h5>How it was checked</h5><ul><li>Release build on CI; app opened on a clean Mac account</li></ul></div>
+            </div>
+            <div class="row"><span class="btn ghost sm"><i data-i="sparkles" data-s="13"></i>Rewrite</span><label class="row faint" style="font-size:12.5px;gap:6px"><span style="width:15px;height:15px;border:1.5px solid var(--border-2);border-radius:4px;display:inline-block"></span>Open as draft</label><span style="margin-left:auto" class="btn primary"><i data-i="push" data-s="14"></i>Publish branch and open PR</span></div>
+          </div>
+        </div>
+        <div style="display:grid;gap:22px">
+          <div class="card checks">
+            <div class="card-h" style="padding-bottom:8px"><h3>Before you open it</h3></div>
+            <div class="ck"><span class="warn-ic"><i data-i="alert" data-s="12"></i></span><div class="grow">23 files aren't committed and won't be included</div><span class="btn ghost sm">Review</span></div>
+            <div class="ck"><span class="ok-ic"><i data-i="check" data-s="12"></i></span><div class="grow">No conflicts with main</div></div>
+            <div class="ck"><span class="ok-ic"><i data-i="check" data-s="12"></i></span><div class="grow">Release build passed on the last CI run</div></div>
+            <div class="ck"><span class="warn-ic"><i data-i="alert" data-s="12"></i></span><div class="grow">Branch isn't on GitHub yet; publishing creates it</div></div>
+          </div>
+          <div class="card">
+            <div class="card-h" style="padding-bottom:6px"><h3>Recently closed</h3><span class="more mono">kGeee/devdeck</span></div>
+            <div class="past"><span>DevDeck OS v1 kernel (lib/os + packs)</span><span class="chip plan">merged</span><span class="s mono">#1 · ao/dev-1 → main · 3 months ago</span></div>
+          </div>
+          <div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:center">
+            <span style="color:var(--accent)"><i data-i="eye"></i></span>
+            <div class="grow"><div style="font-size:13.5px">Have an agent review the branch first</div><div class="faint" style="font-size:12.5px">Reads the diff against main and leaves notes. Changes nothing.</div></div>
+            <span class="btn sm">Start review</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

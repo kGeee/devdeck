@@ -1,0 +1,71 @@
+<!doctype html><meta charset="utf-8"><title>Project</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.ship { padding: 6px 0; }
+.step { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: center; padding: 12px 16px; }
+.step + .step { border-top: 1px solid var(--border); }
+.num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 12px var(--sans); border: 1px solid var(--border-2); color: var(--muted); }
+.num.todo { border-color: var(--warn); color: var(--warn); background: var(--warn-wash); }
+.num.ok { border-color: transparent; background: var(--ok-wash); color: var(--ok); }
+.step b { font-weight: 500; display: block; }
+.step small { color: var(--muted); font-size: 12.5px; }
+.feed { padding: 4px 0; }
+.ev { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; padding: 9px 16px; align-items: start; }
+.ev .ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); }
+.ev .ic.agent { background: var(--accent-wash); color: var(--accent); }
+.ev .t { font-size: 13.5px; }
+.ev .s { font-size: 12px; color: var(--faint); }
+.day { padding: 10px 16px 4px; font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; padding: 14px 16px; font-size: 13px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; }
+.term { margin: 0 16px 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: 12px/1.6 var(--mono); color: var(--muted); }
+</style>
+<div class="app">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main">
+    <div data-ptop="overview"></div>
+    <div class="body">
+      <div class="cols">
+        <div style="display:grid;gap:22px">
+          <div class="card ship">
+            <div class="card-h" style="padding-bottom:6px"><h3>Get this work shipped</h3><span class="more">3 steps</span></div>
+            <div class="step"><span class="num todo">1</span><div><b>Commit 23 changed files</b><small>18 edited, 5 new, mostly in <span class="mono">src/ui</span> and <span class="mono">src/agents</span></small></div><span class="btn primary sm">Review changes</span></div>
+            <div class="step"><span class="num">2</span><div><b>Publish <span class="mono">devdeck-rs-release</span></b><small>This branch only exists on this Mac. Publishing creates it on origin.</small></div><span class="btn sm"><i data-i="push" data-s="13"></i>Publish branch</span></div>
+            <div class="step"><span class="num">3</span><div><b>Open a pull request into <span class="mono">main</span></b><small>Available once the branch is published.</small></div><span class="btn sm" style="opacity:.45">Open PR</span></div>
+          </div>
+
+          <div class="card feed">
+            <div class="card-h"><h3>Recent activity</h3><span class="more">Commits and agent runs together</span></div>
+            <div class="day">Today</div>
+            <div class="ev"><span class="ic agent"><i data-i="sparkles" data-s="14"></i></span><div><div class="t">Agent rendered every screen and fixed the light-mode theme bug</div><div class="s">Claude · 53 steps · 4 files changed, not committed</div></div><span class="chip warn">running</span></div>
+            <div class="ev"><span class="ic agent"><i data-i="sparkles" data-s="14"></i></span><div><div class="t">Agent made the UI feel less blocky</div><div class="s">Gemini · 1 step · finished 13 min ago</div></div><span class="chip ok">done</span></div>
+            <div class="day">10 days ago</div>
+            <div class="ev"><span class="ic"><i data-i="commit" data-s="14"></i></span><div><div class="t">Run view: render Markdown, stop repeating the answer, give the run the page</div><div class="s mono">ebc876b · kGeee</div></div><span></span></div>
+            <div class="ev"><span class="ic"><i data-i="commit" data-s="14"></i></span><div><div class="t">A design pass over the whole app, and a way to see it</div><div class="s mono">68098b0 · kGeee</div></div><span></span></div>
+            <div class="ev"><span class="ic"><i data-i="commit" data-s="14"></i></span><div><div class="t">Show Noon tasks in Runs, Graph and the Needs-you inbox</div><div class="s mono">8d2528d · kGeee</div></div><span></span></div>
+          </div>
+        </div>
+
+        <div style="display:grid;gap:22px">
+          <div class="card">
+            <div class="card-h"><h3>Dev server</h3><span class="more mono">npm run dev</span></div>
+            <dl class="kv"><dt>Address</dt><dd class="mono">127.0.0.1:4321</dd><dt>Phone</dt><dd class="mono">devdeck.tail…ts.net</dd><dt>Last started</dt><dd>yesterday, ran 3h 12m</dd></dl>
+            <div class="term">▲ Next.js 15.2<br>✓ Ready in 1.8s<br><span style="color:var(--faint)">Stopped · exit 0</span></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Repository</h3></div>
+            <dl class="kv"><dt>GitHub</dt><dd class="mono" style="color:var(--accent)">kGeee/devdeck</dd><dt>Compared to main</dt><dd>12 commits ahead</dd><dt>Last fetched</dt><dd>10 days ago <span class="btn ghost sm" style="height:20px">Fetch now</span></dd><dt>Open PRs</dt><dd>None</dd></dl>
+          </div>
+          <div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:center">
+            <span style="color:var(--accent)"><i data-i="sparkles"></i></span>
+            <div class="grow"><div style="font-size:13.5px">Ask about this project</div><div class="faint" style="font-size:12.5px">“What changed since the last release?”</div></div>
+            <kbd>A</kbd>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

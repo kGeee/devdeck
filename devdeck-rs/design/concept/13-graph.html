@@ -1,0 +1,64 @@
+<!doctype html><meta charset="utf-8"><title>Activity</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.alerts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+.al { padding: 12px 14px; display: grid; gap: 5px; border-left: 3px solid var(--danger); }
+.al.w { border-left-color: var(--warn); }
+.al b { font-weight: 500; font-size: 13.5px; }
+.al span { font-size: 12px; color: var(--muted); }
+.tl { padding: 14px 0 10px; }
+.axis, .lane { display: grid; grid-template-columns: 190px 1fr; align-items: center; }
+.axis { padding: 0 18px 6px; font: 11px var(--mono); color: var(--faint); }
+.ticks { display: grid; grid-template-columns: repeat(6, 1fr) 3fr; }
+.ticks span:last-child { color: var(--accent); }
+.lane { padding: 7px 18px; border-top: 1px solid var(--border); }
+.lane .n { display: flex; gap: 9px; align-items: center; font-size: 13px; }
+.track { position: relative; height: 26px; }
+.track .vl { position: absolute; top: -7px; bottom: -7px; width: 1px; background: var(--border); }
+.track .today { position: absolute; top: -7px; bottom: -7px; right: 0; background: rgba(122,162,255,.04); }
+.run { position: absolute; top: 4px; height: 18px; border-radius: 6px; font-size: 10.5px; padding: 0 6px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; color: #0d0f12; font-weight: 500; }
+.run.ok { background: #4cc38a; } .run.live { background: #e5a54b; } .run.fail { background: #f0707a; } .run.idle { background: #3a414d; color: var(--fg-2); } .run.plan { background: #b08cff; }
+.link { position: absolute; width: 2px; background: repeating-linear-gradient(180deg, var(--danger) 0 4px, transparent 4px 7px); }
+.legend { display: flex; gap: 14px; padding: 10px 18px 0; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 2px; }
+.seg span { padding: 4px 11px; border-radius: 7px; font-size: 12.5px; color: var(--muted); }
+.seg span.on { background: var(--surface-3); color: var(--fg); }
+</style>
+<div class="app">
+  <aside data-rail="graph"></aside>
+  <main class="main">
+    <div class="top"><div><h1>Activity</h1><div class="crumb">What agents touched this week, from tool calls and each worktree's diff</div></div>
+      <div class="actions"><span class="seg"><span class="on">Timeline</span><span>Graph</span></span><span class="btn ghost"><i data-i="clock" data-s="14"></i>This week</span></div></div>
+    <div class="body">
+      <div class="alerts">
+        <div class="card al"><b>Two runs edited the same file</b><span><span class="mono">src/agents/manager.rs</span> · Gemini sign-in and the render run, both uncommitted</span></div>
+        <div class="card al w"><b>A run reached into another project</b><span>A <span class="mono">galleries</span> run read 12 files in <span class="mono">mitd</span></span></div>
+        <div class="card al w"><b>3 runs reached outside sites</b><span>developers.google.com, resend.com, github.com</span></div>
+      </div>
+      <div class="card tl">
+        <div class="axis"><span></span><div class="ticks"><span>Sun 22</span><span>Mon 23</span><span>Tue 24</span><span>Wed 25</span><span>Thu 26</span><span>Fri 27</span><span>Today</span></div></div>
+        <div id="lanes"></div>
+        <div class="legend"><span><i style="background:#4cc38a"></i>Done</span><span><i style="background:#e5a54b"></i>Working</span><span><i style="background:#b08cff"></i>Waiting on you</span><span><i style="background:#f0707a"></i>Failed</span><span><i style="background:#3a414d"></i>Answered, no changes</span><span style="margin-left:auto">Today is drawn wider so its runs stay readable</span></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>
+<script>
+// Lanes: project, avatar colour, runs as [start day 0–7, length in days, state, label].
+const X = (d) => d < 6 ? (d / 9) * 100 : ((6 + (d - 6) * 3) / 9) * 100;
+const L = [
+  ["projects", "#7aa2ff", [[5.75, 0.25, "idle", "Next steps"], [6.05, 0.4, "plan", "Gemini sign-in"], [6.48, 0.18, "ok", "Less blocky"], [6.69, 0.3, "live", "Renders"]]],
+  ["mitd", "#e5a54b", [[3.1, 0.5, "idle", "Heat studio"], [6.3, 0.15, "ok", "Gemini line"], [6.48, 0.2, "fail", "README.md"], [6.71, 0.28, "live", "Up-to-date readme"]]],
+  ["galleries", "#b08cff", [[0.2, 1.6, "ok", "Double-tap to like, pinch to zoom"], [2.4, 0.9, "ok", "PR review"], [4.4, 0.8, "ok", "Figma files"], [6.2, 0.3, "idle", "Names"]]],
+  ["hl-frontend", "#f0707a", [[1.0, 3.2, "ok", "Continue building this · 743 steps"], [4.8, 0.5, "idle", ""]]],
+  ["vod-clipper", "#e58fd3", [[2.6, 0.7, "ok", "Main commits"], [5.8, 1.15, "live", "Campaign clipping"]]],
+  ["openrouter-character-video", "#9fd36a", [[4.2, 0.9, "ok", "Mira Han text"]]],
+  ["budgetr", "#d6b36a", [[6.3, 0.25, "ok", "Worktrees"]]],
+];
+document.getElementById("lanes").innerHTML = L.map(([n, c, runs]) => `
+  <div class="lane"><div class="n"><span class="av" style="width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font:600 10px var(--sans);color:#0d0f12;background:${c}">${n[0].toUpperCase()}</span><span class="ell">${n}</span></div>
+  <div class="track"><div class="today" style="left:${X(6)}%"></div>${[1,2,3,4,5,6].map((d) => `<div class="vl" style="left:${X(d)}%"></div>`).join("")}${runs.map(([s, l, st, t]) => `<div class="run ${st}" style="left:${X(s)}%;width:calc(${X(s + l) - X(s)}% - 3px)">${t}</div>`).join("")}</div></div>`).join("");
+</script>

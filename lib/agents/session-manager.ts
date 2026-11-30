@@ -50,7 +50,10 @@ export interface StartOptions {
   cwd: string;
   prompt: string;
   mode: AgentMode;
+  /** Provider-native session id to resume the conversation from. */
   resume?: string | null;
+  /** DevDeck session this run continues, for threading in the UI. */
+  resumedFrom?: string | null;
 }
 
 class AgentSessionManager {
@@ -69,6 +72,8 @@ class AgentSessionManager {
       cwd: opts.cwd,
       prompt: opts.prompt,
       status: "starting",
+      mode: opts.mode,
+      resumedFrom: opts.resumedFrom ?? null,
       providerSessionId: null,
       model: null,
       startedAt: at,

@@ -15,6 +15,16 @@ const nextConfig: NextConfig = {
   // collecting page data while dev regenerates underneath it. Pointing the
   // production build at its own directory lets the two coexist.
   distDir: process.env.DEVDECK_DIST_DIR || ".next",
+
+  // The server stays bound to 127.0.0.1; phones reach it through
+  // `tailscale serve`, which proxies from the tailnet to loopback. To dev
+  // tooling those requests look cross-origin (the browser's origin is the
+  // MagicDNS name), so HMR and the dev endpoints need them allowed explicitly.
+  // Extra names can be added via DEVDECK_ALLOWED_HOSTS.
+  allowedDevOrigins: [
+    "*.ts.net",
+    ...(process.env.DEVDECK_ALLOWED_HOSTS?.split(",").map((h) => h.trim()).filter(Boolean) ?? []),
+  ],
 };
 
 export default nextConfig;

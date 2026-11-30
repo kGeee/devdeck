@@ -1,0 +1,80 @@
+<!doctype html><meta charset="utf-8"><title>Agents setup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="concept.css">
+<style>
+.split { display: grid; grid-template-columns: 300px minmax(0, 1fr); flex: 1; min-height: 0; }
+.threads { border-right: 1px solid var(--border); padding: 14px 10px; display: grid; align-content: start; gap: 2px; }
+.th { padding: 9px 10px; border-radius: 9px; display: grid; gap: 3px; }
+.th.on { background: var(--surface-2); }
+.th .t { font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.th .s { font-size: 11.5px; color: var(--faint); padding-left: 15px; }
+.th.child { margin-left: 16px; border-left: 1px solid var(--border-2); border-radius: 0 9px 9px 0; }
+.new { display: grid; place-content: center; padding: 0 60px; }
+.inner { width: min(760px, 100%); display: grid; gap: 18px; }
+.inner h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0; text-align: center; }
+.inner .sub { text-align: center; color: var(--muted); margin-top: -10px; }
+.box { padding: 16px; display: grid; gap: 14px; }
+.box .ph { color: var(--faint); font-size: 15px; min-height: 60px; }
+.how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.opt { border: 1px solid var(--border-2); border-radius: 10px; padding: 11px 12px; display: grid; gap: 4px; }
+.opt.on { border-color: var(--accent); background: var(--accent-wash); }
+.opt b { font-weight: 500; font-size: 13.5px; display: flex; gap: 7px; align-items: center; }
+.opt small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.team { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); font-size: 13px; }
+.pill { display: inline-flex; gap: 6px; align-items: center; padding: 3px 9px; border-radius: 99px; background: var(--surface-3); font-size: 12px; }
+.sug { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.sug span { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border-2); color: var(--fg-2); font-size: 12.5px; }
+.pop { position: absolute; right: -8px; bottom: calc(100% + 8px); width: 420px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.5); padding: 14px; display: grid; gap: 12px; z-index: 5; text-align: left; }
+.pop .lbl { font-size: 11.5px; color: var(--faint); }
+.pop .row2 { display: flex; gap: 6px; flex-wrap: wrap; }
+.pop .o { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border-2); font-size: 12.5px; color: var(--fg-2); }
+.pop .o.on { border-color: var(--accent); background: var(--accent-wash); color: var(--fg); }
+.team { position: relative; }
+</style>
+<div class="app">
+  <aside data-rail="" data-project="projects"></aside>
+  <main class="main">
+    <div data-ptop="agents"></div>
+    <div class="split">
+      <div class="threads">
+        <div class="row" style="padding:0 10px 8px"><b style="font-weight:600;font-size:13px">Runs in projects</b><span class="btn primary sm" style="margin-left:auto"><i data-i="plus" data-s="13"></i>New</span></div>
+        <div class="th"><div class="t"><span class="dot pulse" style="color:var(--warn)"></span><span class="ell">Renders of every page for the UI</span></div><div class="s">Working · 11 min · Claude</div></div>
+        <div class="th"><div class="t"><span class="dot" style="color:var(--plan)"></span><span class="ell">Gemini sign-in with Google AI</span></div><div class="s">Plan ready for you · 1h 36m</div></div>
+        <div class="th"><div class="t"><span class="dot" style="color:var(--ok)"></span><span class="ell">Make the UI feel less blocky</span></div><div class="s">Done · Gemini · 4 files</div></div>
+        <div class="th"><div class="t"><span class="dot" style="color:var(--faint)"></span><span class="ell">What are the next steps?</span></div><div class="s">Answered · 10 days ago</div></div>
+        <div class="th"><div class="t"><span class="dot" style="color:var(--ok)"></span><span class="ell">Set up a releasable version</span></div><div class="s">Done · $0.62 · 11 days ago</div></div>
+        <div class="th child"><div class="t"><span class="dot" style="color:var(--ok)"></span><span class="ell">Carry out the approved plan</span></div><div class="s">Done · $3.64 · 70 steps</div></div>
+        <div class="th"><div class="t"><span class="dot" style="color:var(--faint)"></span><span class="ell">Make this an app I can drag to my dock</span></div><div class="s">Answered · 15 days ago</div></div>
+      </div>
+      <div class="new">
+        <div class="inner">
+          <h2>What should happen in projects?</h2>
+          <div class="sub">The agent works in this folder on <span class="mono">devdeck-rs-release</span>. You'll see each step as it happens.</div>
+          <div class="card box">
+            <div class="ph">Describe the change, or paste an error…</div>
+            <div class="how">
+              <div class="opt"><b><i data-i="eye" data-s="14"></i>Just look</b><small>Reads and answers. Can't change files. Good for questions and plans.</small></div>
+              <div class="opt on"><b><i data-i="edit" data-s="14"></i>Make changes</b><small>Edits files here. Asks before running commands you haven't allowed.</small></div>
+              <div class="opt"><b><i data-i="zap" data-s="14"></i>Full access</b><small>Runs anything without asking. Use with a separate worktree.</small></div>
+            </div>
+            <div class="team">
+              <i data-i="users" data-s="15"></i><span class="muted">Team</span>
+              <span class="pill">Sonnet does the work</span><span class="pill">Opus checks the approach</span><span class="pill">5 helpers</span>
+              <span class="faint" style="margin-left:auto">≈ $0.20–0.60</span><span class="btn sm" style="border-color:var(--accent)">Change</span>
+              <div class="pop">
+                <div><div class="lbl">Starting point</div><div class="row2" style="margin-top:6px"><span class="o">Quick · $0.05</span><span class="o on">Balanced · $0.20–0.60</span><span class="o">Thorough · $1–3</span><span class="o">Claude + Gemini</span></div></div>
+                <div><div class="lbl">Does the work</div><div class="row2" style="margin-top:6px"><span class="o">haiku</span><span class="o on">sonnet</span><span class="o">opus</span><span class="o">fable</span></div></div>
+                <div><div class="lbl">Second opinion</div><div class="row2" style="margin-top:6px"><span class="o">none</span><span class="o">sonnet</span><span class="o on">opus</span><span class="o">fable</span></div></div>
+                <div class="row"><span class="lbl">Spending limit</span><span class="o" style="margin-left:auto">$2.00</span></div>
+                <div class="row" style="border-top:1px solid var(--border);padding-top:10px"><span class="faint" style="font-size:12px">Helpers, triggers and more</span><span class="btn ghost sm" style="margin-left:auto">Open full setup<i data-i="right" data-s="13"></i></span></div>
+              </div>
+            </div>
+            <div class="row"><label class="row faint" style="font-size:12.5px;gap:8px"><span style="width:28px;height:16px;border-radius:99px;background:var(--surface-3);position:relative;display:inline-block"><span style="position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--muted)"></span></span>Work on a separate copy (worktree)</label><span style="margin-left:auto" class="row"><kbd>⌘</kbd><kbd>↵</kbd><span class="btn primary"><i data-i="up"></i>Start</span></span></div>
+          </div>
+          <div class="sug"><span>Explain how runs are stored</span><span>Fix the failing release build</span><span>Review my uncommitted changes</span><span>Write tests for inbox.rs</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="shell.js"></script>

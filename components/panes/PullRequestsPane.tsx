@@ -23,7 +23,7 @@ import ConfirmDialog from "../ConfirmDialog";
 import { Badge, Button, EmptyState, ErrorNote } from "../ui";
 
 const CHECK_ICON: Record<CheckState, React.ReactNode> = {
-  success: <CheckCircle2 className="size-3.5 text-[var(--color-accent)]" />,
+  success: <CheckCircle2 className="size-3.5 text-[var(--color-ok)]" />,
   failure: <XCircle className="size-3.5 text-[var(--color-red)]" />,
   pending: <Clock className="size-3.5 text-[var(--color-amber)]" />,
   neutral: <CircleDashed className="size-3.5 text-[var(--color-muted-2)]" />,
