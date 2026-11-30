@@ -1,23 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegistrar from "@/components/ServiceWorkerRegistrar";
 
-const inter = Inter({
+// Same faces as the native app, so the two read as one product.
+const geist = Geist({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
   display: "swap",
-  variable: "--font-inter",
+  variable: "--font-geist",
 });
 
-// The mono voice of the app — timestamps, counts, paths, badges. Loaded rather
-// than hoped-for via ui-monospace so the terminal register is identical on
-// every machine.
-const jetbrainsMono = JetBrains_Mono({
+// Paths, hashes, commands and counts.
+const geistMono = Geist_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
   display: "swap",
-  variable: "--font-jbmono",
+  variable: "--font-geist-mono",
 });
 
 export const metadata: Metadata = {
@@ -43,7 +40,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0b",
+  themeColor: "#0d0f12",
   // The app is a full-height workspace with its own scroll regions; letting the
   // page itself zoom or rubber-band fights the panes.
   width: "device-width",
@@ -57,10 +54,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
       <body
         className="min-h-dvh antialiased"
-        style={{ fontFamily: "var(--font-inter), var(--font-sans)" }}
+        style={{ fontFamily: "var(--font-sans)", fontSize: 14 }}
       >
         {children}
         <ServiceWorkerRegistrar />

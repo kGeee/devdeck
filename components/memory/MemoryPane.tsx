@@ -26,7 +26,7 @@ const POLL_MS = 15_000;
  */
 
 const DOT: Record<StageStatus, string> = {
-  ok: "bg-[var(--color-accent)]",
+  ok: "bg-[var(--color-ok)]",
   warn: "bg-[var(--color-amber)]",
   down: "bg-[var(--color-red)]",
   off: "bg-[var(--color-muted-2)]",

@@ -6,41 +6,47 @@
    arbitrary values (bg-[var(--color-surface)]), so only the values change here.
    ────────────────────────────────────────────────────────────────────────── */
 @theme {
-  /* Surfaces: four steps, each a clear tonal move without being noisy. */
-  --color-background: #0a0a0b;
-  --color-surface: #101012;
-  --color-surface-2: #17171a;
-  --color-surface-3: #1e1e22;
+  /* Graphite surfaces, shared with the native app (devdeck-rs/src/ui/theme.rs
+     and design/concept/concept.css). Token NAMES are stable — components
+     reference them as arbitrary values — so only the values move. */
+  --color-background: #0d0f12;
+  --color-rail: #0b0d10;
+  --color-surface: #14171c;
+  --color-surface-2: #1a1e24;
+  --color-surface-3: #222730;
 
-  --color-foreground: #e9e9ec;
-  --color-muted: #9a9aa3;
-  /* Tertiary text is set at 10–11px all over the app, so it must clear the
-     4.5:1 AA ratio on every surface step — #6a6a73 only managed ~3.6:1. */
-  --color-muted-2: #85858f;
+  --color-foreground: #e8ebf0;
+  --color-fg-2: #b9c0cc;
+  --color-muted: #a3abb8;
+  /* Tertiary text sits at 11–12px, so it must still clear AA on surface-3. */
+  --color-muted-2: #8b94a3;
+  --color-faint: #626b7a;
 
-  --color-border: #1e1e22;
-  --color-border-strong: #2d2d34;
+  --color-border: #232831;
+  --color-border-strong: #2e3440;
 
-  /* One accent. Kept green so its existing semantics (running, primary
-     action) still hold, but taken down from neon #22c55e. */
-  --color-accent: #3fb950;
-  --color-accent-fg: #05130a;
+  /* One soft-blue accent for "you can act here". State colour is separate:
+     green for done, amber for working, red for failed. */
+  --color-accent: #7aa2ff;
+  --color-accent-fg: #0b1430;
+  --color-ok: #4cc38a;
 
-  --color-amber: #d29922;
-  --color-red: #f0616d;
-  --color-blue: #58a6ff;
-  --color-violet: #a371f7;
+  --color-amber: #e5a54b;
+  --color-red: #f0707a;
+  --color-blue: #7aa2ff;
+  --color-violet: #b08cff;
 
   /* Diff + review */
-  --color-add: #3fb950;
-  --color-del: #f0616d;
-  --color-add-bg: rgba(63, 185, 80, 0.12);
-  --color-del-bg: rgba(240, 97, 109, 0.12);
+  --color-add: #4cc38a;
+  --color-del: #f0707a;
+  --color-add-bg: rgba(76, 195, 138, 0.12);
+  --color-del-bg: rgba(240, 112, 122, 0.12);
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jbmono, "JetBrains Mono"), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: var(--font-geist, "Geist"), "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, "SF Mono", Menlo, monospace;
 
-  --radius-card: 10px;
+  --radius-card: 12px;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.25);
 }
 
 * {
@@ -108,7 +114,7 @@ select,
    steps and border hierarchy instead. */
 
 ::selection {
-  background: rgba(63, 185, 80, 0.28);
+  background: rgba(122, 162, 255, 0.28);
 }
 
 /* ── Scrollbars ─────────────────────────────────────────────────────────── */
@@ -235,8 +241,56 @@ select,
 }
 .diff-hunk {
   color: var(--color-blue);
-  background: rgba(88, 166, 255, 0.08);
+  background: rgba(122, 162, 255, 0.08);
 }
 .diff-meta {
   color: var(--color-muted-2);
+}
+
+/* ── Concept primitives ─────────────────────────────────────────────────────
+   The handful of shapes every screen in the native app is built from, so
+   panes can say "card" instead of repeating eight utility classes. */
+@layer components {
+.dd-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.dd-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+}
+.dd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--color-surface-3);
+  color: var(--color-fg-2);
+}
+.dd-chip.ok { background: rgba(76, 195, 138, 0.12); color: var(--color-ok); }
+.dd-chip.warn { background: rgba(229, 165, 75, 0.12); color: var(--color-amber); }
+.dd-chip.danger { background: rgba(240, 112, 122, 0.12); color: var(--color-red); }
+.dd-chip.plan { background: rgba(176, 140, 255, 0.12); color: var(--color-violet); }
+.dd-chip.accent { background: rgba(122, 162, 255, 0.12); color: var(--color-accent); }
+.dd-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--color-surface-3);
+  color: var(--color-fg-2);
+}
+.dd-count.live { background: rgba(229, 165, 75, 0.12); color: var(--color-amber); }
+.dd-count.need { background: var(--color-accent); color: var(--color-accent-fg); }
 }

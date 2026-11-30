@@ -20,7 +20,7 @@ import { Badge, Button, EmptyState, ErrorNote, IconButton } from "../ui";
 
 const STATE_MARK: Record<string, { ch: string; tone: string; label: string }> = {
   modified: { ch: "M", tone: "text-[var(--color-amber)]", label: "Modified" },
-  added: { ch: "A", tone: "text-[var(--color-accent)]", label: "Added" },
+  added: { ch: "A", tone: "text-[var(--color-ok)]", label: "Added" },
   deleted: { ch: "D", tone: "text-[var(--color-red)]", label: "Deleted" },
   renamed: { ch: "R", tone: "text-[var(--color-blue)]", label: "Renamed" },
   copied: { ch: "C", tone: "text-[var(--color-blue)]", label: "Copied" },

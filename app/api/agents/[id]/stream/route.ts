@@ -14,7 +14,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const session = agents.get(id);
+  // Runs from before the last server restart live only on disk. They are
+  // finished, so the stream sends their final state once and then just idles
+  // (subscribe returns null for them) rather than 404ing forever.
+  const session = agents.get(id) ?? (await agents.load(id));
   if (!session) return new Response("Unknown session", { status: 404 });
 
   const encoder = new TextEncoder();

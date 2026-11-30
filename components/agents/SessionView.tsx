@@ -1,21 +1,25 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Ban, CornerDownLeft, FileCode2, Loader2, MessageSquarePlus, Terminal } from "lucide-react";
+import { Square, CornerDownLeft, FileCode2, Loader2, MessageSquarePlus, Terminal } from "lucide-react";
 import type { AgentSession, AgentToolCall } from "@/lib/agents/types";
 import { agentStream, type AgentStreamState } from "@/lib/agent-stream";
 import { Button, EmptyState } from "../ui";
 import AgentTree from "./AgentTree";
 import {
-  ProviderBadge,
-  StatusBadge,
+  PROVIDER_LABEL,
+  STATUS_LABEL,
   formatCost,
   formatDuration,
+  runTitle,
 } from "./shared";
+import { relativeTime } from "../format";
+
+const MODE_LABEL = { plan: "Just look", edit: "Make changes", full: "Full access" } as const;
 
 const EFFECT_TONE: Record<AgentToolCall["effect"], string> = {
   read: "text-[var(--color-blue)]",
-  write: "text-[var(--color-accent)]",
+  write: "text-[var(--color-ok)]",
   execute: "text-[var(--color-amber)]",
   search: "text-[var(--color-violet)]",
   network: "text-[var(--color-blue)]",
@@ -146,52 +150,58 @@ export default function SessionView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Run header */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5 md:px-4">
-        <ProviderBadge provider={session.provider} />
-        <StatusBadge status={session.status} />
-        <span className="font-mono text-[11px] text-[var(--color-muted-2)]">
-          {formatDuration(session.startedAt, session.endedAt)}
-        </span>
-        <span className="font-mono text-[11px] text-[var(--color-muted-2)]">
-          {formatCost(session.usage.costUsd)}
-        </span>
-        {session.model && (
-          <span className="truncate font-mono text-[11px] text-[var(--color-muted-2)]">
-            {session.model}
-          </span>
-        )}
-        {session.resumedFrom && (
-          <button
-            onClick={() => onOpenSession?.(session.resumedFrom!)}
-            disabled={!onOpenSession}
-            title="This run continues an earlier one — open it"
-            className="ring-focus inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--color-violet)]/30 bg-[var(--color-violet)]/10 px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-violet)] disabled:cursor-default"
-          >
-            ↩ follow-up
-          </button>
-        )}
-        <div className="ml-auto flex items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setShowThinking((v) => !v)}
-            title="Show the model's reasoning blocks"
-          >
-            {showThinking ? "Hide thinking" : "Show thinking"}
-          </Button>
-          {live && (
-            <Button size="sm" variant="danger" onClick={cancel} busy={cancelling}>
-              <Ban className="size-3.5" />
-              Stop
-            </Button>
-          )}
+      {/* Run header: the ask as a title, then where, when and how. */}
+      <div className="border-b border-[var(--color-border)] px-4 pb-3.5 pt-4 md:px-6">
+        <div className="flex items-start gap-3">
+          <h2 className="min-w-0 flex-1 text-[17px] font-medium leading-snug line-clamp-2" title={session.prompt}>
+            {runTitle(session.prompt)}
+          </h2>
+          <div className="flex shrink-0 items-center gap-2">
+            <span
+              className={`dd-chip ${
+                live ? "warn" : session.status === "failed" ? "danger" : session.status === "succeeded" ? "ok" : ""
+              }`}
+            >
+              {live && <span className="status-pulse size-1.5 rounded-full bg-current" />}
+              {live ? "Working" : STATUS_LABEL[session.status]}
+            </span>
+            {live && (
+              <Button onClick={cancel} busy={cancelling}>
+                {!cancelling && <Square className="size-3" />}
+                Stop
+              </Button>
+            )}
+          </div>
         </div>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-[var(--color-muted-2)]">
+          <span>{session.project}</span>
+          <span>· started {relativeTime(session.startedAt)}</span>
+          <span>· {MODE_LABEL[session.mode ?? "plan"]}</span>
+          <span>· {PROVIDER_LABEL[session.provider]}</span>
+          <span>· {formatDuration(session.startedAt, session.endedAt)}</span>
+          {session.usage.costUsd != null && <span>· {formatCost(session.usage.costUsd)}</span>}
+          {session.model && <span className="font-mono text-[12px]">· {session.model}</span>}
+          {session.resumedFrom && (
+            <button
+              onClick={() => onOpenSession?.(session.resumedFrom!)}
+              disabled={!onOpenSession}
+              title="This run continues an earlier one — open it"
+              className="dd-chip plan ml-1 cursor-pointer disabled:cursor-default"
+            >
+              ↩ follow-up
+            </button>
+          )}
+          <label className="ml-auto inline-flex items-center gap-2 text-[13px] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showThinking}
+              onChange={(e) => setShowThinking(e.target.checked)}
+              className="accent-[var(--color-accent)]"
+            />
+            Show thinking
+          </label>
+        </p>
       </div>
-
-      <p className="border-b border-[var(--color-border)] bg-[var(--color-surface)]/60 px-4 py-2 text-[12px] text-[var(--color-muted)]">
-        {session.prompt}
-      </p>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* Agency tree. On a phone it becomes a short scrollable strip above
@@ -217,7 +227,7 @@ export default function SessionView({
                   >
                     <div className="flex items-center gap-2">
                       {item.call.status === "running" ? (
-                        <Loader2 className="size-3 shrink-0 spin text-[var(--color-accent)]" />
+                        <Loader2 className="size-3 shrink-0 spin text-[var(--color-amber)]" />
                       ) : (
                         <FileCode2
                           className={`size-3 shrink-0 ${
@@ -291,7 +301,7 @@ export default function SessionView({
               }}
               rows={2}
               spellCheck={false}
-              placeholder={`Continue this conversation — same context, ${MODE_LABEL[session.mode ?? "plan"]} access…`}
+              placeholder={`Continue this conversation — same context, “${MODE_LABEL[session.mode ?? "plan"]}” access…`}
               className="ring-focus scroll-thin min-w-0 flex-1 resize-y rounded-md border border-[var(--color-border-strong)] bg-[var(--color-background)] px-3 py-2 text-[13px] leading-relaxed outline-none placeholder:text-[var(--color-muted-2)]"
             />
             <Button
@@ -315,8 +325,3 @@ export default function SessionView({
   );
 }
 
-const MODE_LABEL: Record<string, string> = {
-  plan: "plan-only",
-  edit: "file-edit",
-  full: "full",
-};

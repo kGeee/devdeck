@@ -252,7 +252,7 @@ function TaskBadge({ status }: { status: TaskView["status"] }) {
   }
   if (status === "succeeded") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-[var(--color-accent)]">
+      <span className="inline-flex items-center gap-1 text-[10px] text-[var(--color-ok)]">
         <CheckCircle2 className="size-3" />
         passed
       </span>

@@ -28,7 +28,7 @@ export const STATUS_META: Record<
   ProcessStatus,
   { label: string; color: string; dot: string }
 > = {
-  running: { label: "Running", color: "var(--color-accent)", dot: "bg-[var(--color-accent)]" },
+  running: { label: "Running", color: "var(--color-ok)", dot: "bg-[var(--color-ok)]" },
   starting: { label: "Starting", color: "var(--color-amber)", dot: "bg-[var(--color-amber)]" },
   crashed: { label: "Crashed", color: "var(--color-red)", dot: "bg-[var(--color-red)]" },
   stopped: { label: "Stopped", color: "var(--color-muted-2)", dot: "bg-[var(--color-muted-2)]" },

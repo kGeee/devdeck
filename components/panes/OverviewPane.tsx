@@ -45,7 +45,7 @@ export default function OverviewPane({
   const openPRs = gh?.prs.filter((p) => p.state === "OPEN").length ?? 0;
 
   return (
-    <div className="grid gap-4 p-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 p-4 md:px-7 md:py-6 lg:grid-cols-2 [&>*]:min-w-0">
       {/* Repository */}
       <section className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)]">
         <div className="border-b border-[var(--color-border)] px-4 py-2.5">

@@ -130,7 +130,7 @@ export default function LogDock({
             <Circle
               className={`size-1.5 ${
                 connected
-                  ? "fill-[var(--color-accent)] text-[var(--color-accent)]"
+                  ? "fill-[var(--color-ok)] text-[var(--color-ok)]"
                   : "fill-[var(--color-muted-2)] text-[var(--color-muted-2)]"
               }`}
             />

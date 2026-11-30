@@ -27,17 +27,17 @@ export function Button({
 }) {
   const variants: Record<string, string> = {
     default:
-      "border border-[var(--color-border-strong)] bg-[var(--color-surface-2)] text-[var(--color-foreground)] hover:bg-[var(--color-surface-3)]",
+      "border border-[var(--color-border-strong)] bg-[var(--color-surface-2)] text-[var(--color-foreground)] font-medium hover:bg-[var(--color-surface-3)]",
     primary:
-      "bg-[var(--color-accent)] text-[var(--color-accent-fg)] font-semibold hover:brightness-110",
+      "border border-transparent bg-[var(--color-accent)] text-[var(--color-accent-fg)] font-medium hover:brightness-110",
     danger:
       "border border-[var(--color-red)]/35 bg-[var(--color-red)]/10 text-[var(--color-red)] hover:bg-[var(--color-red)]/20",
     ghost:
       "text-[var(--color-muted)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-foreground)]",
   };
   const sizes: Record<string, string> = {
-    sm: "px-2 py-1 text-xs gap-1.5",
-    md: "px-3 py-1.5 text-sm gap-2",
+    sm: "h-[26px] px-2.5 text-xs gap-1.5",
+    md: "h-8 px-3 text-[13px] gap-[7px]",
   };
   return (
     <button
@@ -45,7 +45,7 @@ export function Button({
       onClick={onClick}
       disabled={disabled || busy}
       title={title}
-      className={`ring-focus pressable inline-flex items-center justify-center rounded-md cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`ring-focus pressable inline-flex items-center justify-center whitespace-nowrap rounded-lg cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`}
     >
       {busy && <Loader2 className="size-3.5 spin" />}
       {children}
@@ -74,7 +74,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       disabled={disabled}
-      className={`ring-focus pressable grid size-8 shrink-0 place-items-center rounded-md border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`ring-focus pressable grid size-8 shrink-0 place-items-center rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
         active
           ? "border-[var(--color-accent)]/50 bg-[var(--color-accent)]/12 text-[var(--color-accent)]"
           : tone === "danger"
@@ -93,26 +93,21 @@ export function Badge({
   title,
 }: {
   children: React.ReactNode;
-  tone?: "muted" | "accent" | "blue" | "violet" | "amber" | "red";
+  tone?: "muted" | "accent" | "blue" | "violet" | "amber" | "red" | "ok";
   title?: string;
 }) {
+  // Same pills as the native app: a wash of the state colour, no border.
   const tones: Record<string, string> = {
-    muted:
-      "border-[var(--color-border-strong)] bg-[var(--color-surface-2)] text-[var(--color-muted)]",
-    accent:
-      "border-[var(--color-accent)]/30 bg-[var(--color-accent)]/10 text-[var(--color-accent)]",
-    blue: "border-[var(--color-blue)]/30 bg-[var(--color-blue)]/10 text-[var(--color-blue)]",
-    violet:
-      "border-[var(--color-violet)]/30 bg-[var(--color-violet)]/10 text-[var(--color-violet)]",
-    amber:
-      "border-[var(--color-amber)]/30 bg-[var(--color-amber)]/10 text-[var(--color-amber)]",
-    red: "border-[var(--color-red)]/30 bg-[var(--color-red)]/10 text-[var(--color-red)]",
+    muted: "",
+    accent: "accent",
+    blue: "accent",
+    violet: "plan",
+    amber: "warn",
+    red: "danger",
+    ok: "ok",
   };
   return (
-    <span
-      title={title}
-      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wide ${tones[tone]}`}
-    >
+    <span title={title} className={`dd-chip shrink-0 ${tones[tone]}`}>
       {children}
     </span>
   );
@@ -157,18 +152,48 @@ export function PaneHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5">
+    <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3">
       <div className="flex items-center gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+        <h3 className="text-[14px] font-semibold text-[var(--color-foreground)]">
           {title}
         </h3>
         {count != null && (
-          <span className="font-mono text-[11px] tabular-nums text-[var(--color-muted-2)]">
-            {count}
-          </span>
+          <span className="dd-count tabular-nums">{count}</span>
         )}
       </div>
       <div className="flex items-center gap-1.5">{children}</div>
     </div>
+  );
+}
+
+/* Same palette and hash as the native app's kit::avatar_color, so a project
+   keeps its colour across both apps. */
+const AVATAR_PALETTE = [
+  "#7aa2ff", "#4cc38a", "#e5a54b", "#b08cff", "#f0707a",
+  "#5ad1d1", "#e58fd3", "#9fd36a", "#d6b36a",
+];
+
+export function avatarColor(name: string): string {
+  let h = 5381;
+  for (const b of new TextEncoder().encode(name)) h = (Math.imul(h, 33) ^ b) >>> 0;
+  return AVATAR_PALETTE[h % AVATAR_PALETTE.length];
+}
+
+export function Avatar({ name, size = 18 }: { name: string; size?: number }) {
+  const initial = (name.match(/[a-z0-9]/i)?.[0] ?? "?").toUpperCase();
+  return (
+    <span
+      aria-hidden
+      className="grid shrink-0 place-items-center font-semibold text-[#0d0f12]"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.28),
+        background: avatarColor(name),
+        fontSize: Math.round(size * 0.56),
+      }}
+    >
+      {initial}
+    </span>
   );
 }
