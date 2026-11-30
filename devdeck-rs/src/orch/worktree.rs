@@ -228,6 +228,38 @@ pub fn summary(w: &WorktreeRef) -> Option<git::DiffSummary> {
     git::diff_summary(Path::new(&w.path), &w.base_sha)
 }
 
+fn merged_path() -> PathBuf {
+    root().join("merged.json")
+}
+
+/// Ids of worktrees that were merged into their project's checkout.
+pub fn merged_ids() -> std::collections::HashSet<String> {
+    let Ok(raw) = std::fs::read_to_string(merged_path()) else {
+        return std::collections::HashSet::new();
+    };
+    serde_json::from_str::<Vec<String>>(&raw)
+        .unwrap_or_default()
+        .into_iter()
+        .collect()
+}
+
+fn record_merged(id: &str) {
+    let path = merged_path();
+    let mut ids: Vec<String> = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    if !ids.iter().any(|x| x == id) {
+        ids.push(id.to_string());
+    }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(&ids) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
 /// Commit anything left uncommitted in the worktree, merge its branch into
 /// the branch the project's checkout is on, then remove the worktree and
 /// its branch. A predicted conflict stops before anything is changed.
@@ -235,6 +267,7 @@ pub fn merge(w: &WorktreeRef) -> Result<String, String> {
     git::commit_all(Path::new(&w.path), &commit_message(w))?;
     let msg = format!("Merge {} ({})", w.branch, commit_message(w));
     let done = git::merge_branch(Path::new(&w.project_path), &w.branch, &msg)?;
+    record_merged(&w.id);
     match remove(w, true) {
         Ok(()) => Ok(format!("{done}. Worktree removed.")),
         Err(e) => Ok(format!("{done}, but the worktree could not be removed: {e}")),
@@ -322,6 +355,11 @@ mod tests {
 
         let msg = merge(&w).unwrap();
         assert!(msg.contains("Merged"), "{msg}");
+        assert!(merged_ids().contains(&w.id));
+        record_merged(&w.id);
+        let raw = std::fs::read_to_string(merged_path()).unwrap();
+        let saved: Vec<String> = serde_json::from_str(&raw).unwrap();
+        assert_eq!(saved, vec![w.id.clone()]);
         assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "one\ntwo\n");
         assert!(repo.join("b.txt").exists());
         assert!(!Path::new(&w.path).exists());

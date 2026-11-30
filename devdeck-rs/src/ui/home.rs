@@ -22,6 +22,7 @@ pub struct HomeState {
     project: Option<String>,
     mode: Mode,
     history: Loader<Vec<SessionSummary>>,
+    savings: Loader<crate::agents::savings::Savings>,
     /// The team line for `project`: (project, "sonnet · advisor opus · …").
     team: Option<(String, String)>,
     error: Option<String>,
@@ -29,7 +30,7 @@ pub struct HomeState {
 
 impl Default for HomeState {
     fn default() -> Self {
-        Self { prompt: String::new(), project: None, mode: Mode::Edit, history: Loader::new(), team: None, error: None }
+        Self { prompt: String::new(), project: None, mode: Mode::Edit, history: Loader::new(), savings: Loader::new(), team: None, error: None }
     }
 }
 
@@ -52,7 +53,12 @@ impl App {
     pub(super) fn home(&mut self, ui: &mut egui::Ui) {
         let hs = &mut self.home;
         hs.history.ensure(Duration::from_secs(3), || agents().history(None));
+        hs.savings.ensure(Duration::from_secs(30), || {
+            let runs = agents().all_for_graph();
+            crate::agents::savings::analyse(&runs, now_ms() - crate::agents::savings::WEEK_MS, &crate::orch::worktree::merged_ids())
+        });
         let runs = hs.history.get().unwrap_or_default();
+        let savings = hs.savings.get();
         let now = now_ms();
         let needs = inbox::needs_you(&runs, now);
         let asks = crate::agents::approvals::pending();
@@ -91,6 +97,8 @@ impl App {
                         waiting(ui, &needs, &asks, &mut act);
                         ui.add_space(8.0);
                         working(ui, &live, &mut act);
+                        ui.add_space(8.0);
+                        super::savings::home_section(ui, savings.as_ref());
                     });
                     ui.add_space(gap);
                     ui.allocate_ui_with_layout(egui::vec2(right_w, 0.0), egui::Layout::top_down(egui::Align::LEFT), |ui| {

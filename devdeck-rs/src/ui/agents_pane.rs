@@ -1140,12 +1140,10 @@ fn session_view(ui: &mut egui::Ui, panel: &mut SessionPanel, project: Option<&Pr
                     });
                 }
                 ui.add_space(6.0);
-                let u = &s.usage;
-                let mut tokens = format!("Tokens in {} · out {}", fmt_count(u.input_tokens), fmt_count(u.output_tokens));
-                if u.cache_read_tokens > 0 {
-                    tokens.push_str(&format!(" · cache {}", fmt_count(u.cache_read_tokens)));
-                }
-                ui.label(RichText::new(tokens).size(11.5).color(MUTED_2));
+                side_label(ui, "Savings");
+                let sv = crate::agents::savings::analyse_run(&s, &super::savings::merged());
+                super::savings::run_section(ui, &sv);
+                ui.label(RichText::new(format!("Output {} tokens", fmt_count(s.usage.output_tokens))).size(11.5).color(MUTED_2));
                 if let Some(m) = &s.model {
                     ui.label(mono(m).size(11.0).color(MUTED_2));
                 }
@@ -1501,16 +1499,7 @@ fn timeline(ui: &mut egui::Ui, calls: &[ToolCall]) {
 fn blocked_commands(calls: &[ToolCall]) -> Vec<String> {
     calls
         .iter()
-        .filter(|c| c.status == ToolStatus::Error)
-        .filter(|c| {
-            let r = c.result.as_deref().unwrap_or("").to_lowercase();
-            r.contains("requires approval")
-                || r.contains("permission")
-                || r.contains("was blocked")
-                || r.contains("not allowed")
-                || r.contains("denied")
-                || r.contains("haven't granted")
-        })
+        .filter(|c| crate::agents::savings::refused(c))
         .map(|c| if c.summary.is_empty() { c.name.clone() } else { c.summary.clone() })
         .collect()
 }

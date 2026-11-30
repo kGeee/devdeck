@@ -698,6 +698,66 @@
           "text": "Codex and Gemini runs keep their own sandboxes. The rules apply to Claude runs only."
         }
       ]
+    },
+    {
+      "id": "09-savings",
+      "title": "Built: Savings",
+      "date": "2026-11-29",
+      "screens": [
+        "00-home",
+        "01-tab-overview",
+        "02-tab-changes",
+        "03-tab-branches",
+        "04-tab-prs",
+        "05-tab-scripts",
+        "06-tab-design",
+        "07-tab-agents",
+        "08-agents-setup",
+        "09-agents-setup-dialog",
+        "10-agents-run",
+        "11-runs",
+        "12-runs-run",
+        "13-graph",
+        "14-memory",
+        "15-palette"
+      ],
+      "summary": "DevDeck now shows what the token counts it already records are worth. A Savings panel on Home covers the last 7 days, and every open run carries its own.",
+      "changes": [
+        {
+          "screen": "00-home",
+          "text": "Savings sits under Working now: where the week's input tokens went (read from cache, written to cache, fresh) and five lines for cache, routing, memory, waste and cost per change, each in dollars at API list prices.",
+          "file": "src/ui/savings.rs"
+        },
+        {
+          "screen": "12-runs-run",
+          "text": "The run's side panel swaps its one-line token count for the same token bar and the run's own cache saving, routing saving and waste.",
+          "file": "src/ui/agents_pane.rs"
+        },
+        {
+          "screen": "*",
+          "text": "The figures come from one tested module: per-model prices, cache saving net of the write premium, helper-model and Gemini-worker work priced against the main model, refused and failed steps costed at the run's average per step.",
+          "file": "src/agents/savings.rs"
+        },
+        {
+          "screen": "*",
+          "text": "Merging a worktree is now recorded, so a run that landed that way counts as a change.",
+          "file": "src/orch/worktree.rs"
+        }
+      ],
+      "issues": [
+        {
+          "screen": "00-home",
+          "text": "Waste and the memory comparison are estimates: tokens are recorded per run, not per step, so each step is costed at its run's average."
+        },
+        {
+          "screen": "00-home",
+          "text": "Worktrees merged before this pass were not recorded, so cost per change only sees runs that committed themselves."
+        },
+        {
+          "screen": "00-home",
+          "text": "The panel is fixed at 7 days and all projects; there is no per-project or longer view yet."
+        }
+      ]
     }
   ]
 }
